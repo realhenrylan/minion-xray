@@ -9,7 +9,7 @@ interface CallsListProps {
 
 export function CallsList({ calls, selectedCallIndex, onSelectCall }: CallsListProps) {
   return (
-    <div className="call-list" role="listbox" aria-label="调用轮次列表">
+    <div className="call-list" role="listbox" aria-label="Call list">
       {calls.map((call) => {
         const isSelected = call.call_index === selectedCallIndex;
         return (
@@ -25,16 +25,16 @@ export function CallsList({ calls, selectedCallIndex, onSelectCall }: CallsListP
             <span className="call-row-main">
               <span className="call-row-top">
                 <span className="call-row-model">{truncate(call.model, 24)}</span>
-                {call.cache_diff ? <span className="bust-flag">缓存分叉</span> : null}
+                {call.cache_diff ? <span className="bust-flag">Cache Bust</span> : null}
                 {call.usage_source === "estimated" ? (
-                  <span className="estimate-flag">估算</span>
+                  <span className="estimate-flag">Estimated</span>
                 ) : null}
               </span>
               <span className="call-row-meta num">
-                入 {formatTokens(call.input_tokens)} · 出 {formatTokens(call.output_tokens)} ·{" "}
+                In {formatTokens(call.input_tokens)} · Out {formatTokens(call.output_tokens)} ·{" "}
                 {call.cache_hit_ratio > 0 || call.cached_input_tokens > 0
-                  ? `命中 ${formatPercent(call.cache_hit_ratio, 0)}`
-                  : "未命中缓存"}
+                  ? `Hit ${formatPercent(call.cache_hit_ratio, 0)}`
+                  : "Cache miss"}
               </span>
             </span>
             <span className="call-row-side num">

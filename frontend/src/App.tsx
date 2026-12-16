@@ -123,9 +123,9 @@ export default function App() {
   const handleLoadDemo = useCallback((): void => {
     void loadDemo().then((error) => {
       if (error !== null) {
-        notify("error", `加载离线 Demo 失败：${error}`);
+        notify("error", `Failed to load offline demo: ${error}`);
       } else {
-        notify("success", "离线 Demo 已加载：demo-bloat-tax");
+        notify("success", "Offline demo loaded: demo-bloat-tax");
       }
     });
   }, [loadDemo, notify]);
@@ -133,9 +133,9 @@ export default function App() {
   const handleCreateRun = useCallback((): void => {
     void createNewRun().then((error) => {
       if (error !== null) {
-        notify("error", `新建 Run 失败：${error}`);
+        notify("error", `Failed to create run: ${error}`);
       } else {
-        notify("success", "已创建新的 Trace Run");
+        notify("success", "New trace run created");
       }
     });
   }, [createNewRun, notify]);
@@ -143,16 +143,16 @@ export default function App() {
   const handleDeleteRun = useCallback((): void => {
     void deleteSelectedRun().then((error) => {
       if (error !== null) {
-        notify("error", `删除 Run 失败：${error}`);
+        notify("error", `Failed to delete run: ${error}`);
       } else {
-        notify("success", "已删除当前 Trace Run");
+        notify("success", "Current trace run deleted");
       }
     });
   }, [deleteSelectedRun, notify]);
 
   const handleOpenSettings = useCallback((): void => {
     if (settings === null) {
-      notify("error", "设置尚未加载，请稍后重试");
+      notify("error", "Settings not loaded yet; try again shortly");
       void bootstrap();
       return;
     }
@@ -170,7 +170,7 @@ export default function App() {
       void saveSettings(payload).then((ok) => {
         if (ok) {
           setSettingsOpen(false);
-          notify("success", "模型设置已保存");
+          notify("success", "Model settings saved");
         }
       });
     },
@@ -181,13 +181,13 @@ export default function App() {
     (exportPatch: boolean): void => {
       void startDiagnosis(exportPatch).then((error) => {
         if (error !== null) {
-          notify("error", `AI 医生诊断失败：${error}`);
+          notify("error", `AI Doctor diagnosis failed: ${error}`);
         } else {
           notify(
             "info",
             exportPatch
-              ? "已发起 AI 医生诊断，导出优化补丁时将在左侧请求审批"
-              : "已发起 OpenMinion AI 医生诊断",
+              ? "AI Doctor diagnosis started; exporting the optimization patch will request approval on the left"
+              : "OpenMinion AI Doctor diagnosis started",
           );
         }
       });
@@ -231,20 +231,20 @@ export default function App() {
       {bootstrapError !== null ? (
         <div className="app-banner" role="status">
           <AlertTriangle size={15} />
-          <span className="app-banner-text">后端服务尚未完全就绪：{bootstrapError}</span>
+          <span className="app-banner-text">Backend not fully ready: {bootstrapError}</span>
           <button
             type="button"
             className="btn btn-ghost btn-sm"
             onClick={() => void bootstrap()}
           >
             <RefreshCw size={13} />
-            重试连接
+            Retry connection
           </button>
         </div>
       ) : null}
 
       <main className="workspace">
-        <section className="workspace-left" aria-label="OpenMinion 工作台">
+        <section className="workspace-left" aria-label="OpenMinion Workbench">
           <WorkbenchPane
             runId={selectedRunId}
             runTitle={selectedRunTitle}
@@ -255,7 +255,7 @@ export default function App() {
             onCancel={workbench.cancelTurn}
           />
         </section>
-        <section className="workspace-right" aria-label="X-Ray 上下文分析与诊断">
+        <section className="workspace-right" aria-label="X-Ray context analysis and diagnostics">
           {runsLoaded && runs.length === 0 ? (
             <EmptyGuide
               loadingDemo={loadingDemo}
@@ -311,7 +311,7 @@ export default function App() {
             <button
               type="button"
               className="toast-close"
-              aria-label="关闭通知"
+              aria-label="Dismiss notification"
               onClick={() => dismissToast(toast.id)}
             >
               <X size={13} />

@@ -26,10 +26,10 @@ CACHE_RUN_ID = "demo-cache-bust"
 _DEMO_IDS = (BLOAT_RUN_ID, CACHE_RUN_ID)
 
 _BLOAT_SYSTEM = "You are Minion X-Ray's debugging engineer. Diagnose the failing auth refresh test by inspecting source files and command output. Keep changes minimal."
-_BLOAT_USER = "CI 上 tests/test_auth.py 的会话刷新用例失败，请定位根因并给出修复方案。请先查看构建日志与相关源码，再运行测试验证。"
+_BLOAT_USER = "The session refresh test in tests/test_auth.py fails in CI. Find the root cause and propose a fix. Inspect the build log and relevant source first, then verify by running the tests."
 _BLOAT_PYTEST_ERROR = "============================= test session starts ==============================\nplatform linux -- Python 3.12.4, pytest-8.3.2\ncollected 6 items\n\ntests/test_auth.py::test_refresh_rotates_session FAILED\nE   AssertionError: expected status 401 for reused refresh token, got 200\nE   assert 200 == 401\ntests/test_auth.py::test_refresh_rejects_expired_token PASSED\n========================= 1 failed, 1 passed in 0.42s ========================="
-_REVIEW_USER = "请审查 PR #482：auth 模块的 refresh token 轮换与会话刷新逻辑。重点关注重放攻击、并发刷新以及中间件校验顺序。"
-_SYSTEM_TEMPLATE = "You are Minion X-Ray's meticulous senior code reviewer.\nCurrent time: {timestamp}\nReview pull request #482 for correctness, security and test coverage. Cite file paths and line numbers. Answer in Chinese."
+_REVIEW_USER = "Review PR #482: refresh token rotation and session refresh logic in the auth module. Focus on replay attacks, concurrent refresh, and middleware validation order."
+_SYSTEM_TEMPLATE = "You are Minion X-Ray's meticulous senior code reviewer.\nCurrent time: {timestamp}\nReview pull request #482 for correctness, security and test coverage. Cite file paths and line numbers precisely. Answer in English. Be precise and concise in every answer."
 _SESSION_CODE = "def refresh_session(token: str) -> Session:\n    claims = decode_token(token)\n    if claims.expired or claims.jti in revoke_list:\n        raise Unauthorized()\n    return issue_session(rotate=True)"
 _MIDDLEWARE_CODE = "class AuthMiddleware:\n    async def __call__(self, request, call_next):\n        session = resolve_session(request.cookies)\n        request.state.user = session.user if session else None\n        return await call_next(request)"
 _GREP_RESULT = "tests/test_auth.py:41: refresh_session(expired_token)\ntests/test_auth.py:58: refresh_session(reused_token)\ntests/test_auth.py:72: concurrent_refresh(session)"
@@ -40,30 +40,30 @@ _ANTHROPIC_TOOLS: list[dict[str, Any]] = json.loads(
     ]"""
 )
 _BLOAT_REPORT_TEMPLATE = """{
-  "health_score": 34, "executive_summary": "本次 7 轮修 Bug 会话被第 3 轮读入的约 1.4 万 tokens build.log 拖垮：该日志在随后 4 轮（第 4–7 轮）被完整重复携带，造成约 <dead_waste> tokens 的死重复利税；同时第 5–7 轮以相同参数重复运行 pytest 却未吸收失败信息，陷入原地打转。",
+  "health_score": 34, "executive_summary": "This 7-round bug-fix session was derailed by the ~14k-token build.log read in call 3: the log was resent in full across the next 4 rounds (calls 4-7), costing ~<dead_waste> tokens in dead-weight compound billing. Calls 5-7 then retried pytest with identical arguments without absorbing the failure, trapped in a loop.",
   "root_causes": [
-    {"category": "BLOAT_TOOL_OUTPUT", "call_index": 3, "explanation": "read_file(build.log) 一次性注入约 1.4 万 tokens 的重复编译错误日志。", "impact_tokens": <bloat_waste>},
-    {"category": "DEAD_WEIGHT_CONTEXT", "call_index": 5, "explanation": "同一份 build.log tool_result 在第 3–7 轮持续重复出现，按 occurrences-1 计费。", "impact_tokens": <dead_waste>},
-    {"category": "LOOP_THRASHING", "call_index": 7, "explanation": "连续 3 轮以相同参数 run_pytest(tests/test_auth.py) 重试，错误输出完全相同。", "impact_tokens": 0}
+    {"category": "BLOAT_TOOL_OUTPUT", "call_index": 3, "explanation": "read_file(build.log) injected ~14k tokens of repeated compiler errors in a single shot.", "impact_tokens": <bloat_waste>},
+    {"category": "DEAD_WEIGHT_CONTEXT", "call_index": 5, "explanation": "The same build.log tool_result recurred in calls 3-7 and is billed on occurrences-1.", "impact_tokens": <dead_waste>},
+    {"category": "LOOP_THRASHING", "call_index": 7, "explanation": "Three consecutive rounds retried run_pytest(tests/test_auth.py) with identical arguments and identical error output.", "impact_tokens": 0}
   ],
   "recommendations": [
-    {"priority": 1, "title": "截断超大构建日志", "concrete_change": "对 build.log 仅保留前 80 行与末尾错误摘要，中间重复帧折叠为计数。", "expected_token_saving_pct": 85.0},
-    {"priority": 2, "title": "将死重工具输出移出后续上下文", "concrete_change": "把 build.log 结论改写为 6 行摘要，并在下一轮请求中替换原始 tool_result。", "expected_token_saving_pct": 70.0},
-    {"priority": 3, "title": "打破 pytest 重试循环", "concrete_change": "停止重复运行同一命令，要求先比较失败断言并修改 session.ts 的 token 重用校验。", "expected_token_saving_pct": 20.0}
+    {"priority": 1, "title": "Truncate oversized build logs", "concrete_change": "Keep only the first 80 lines and the trailing error summary from build.log; collapse repeated frames in the middle into counts.", "expected_token_saving_pct": 85.0},
+    {"priority": 2, "title": "Drop dead-weight tool output from later turns", "concrete_change": "Rewrite the build.log takeaway as a 6-line summary and replace the raw tool_result in the next request.", "expected_token_saving_pct": 70.0},
+    {"priority": 3, "title": "Break the pytest retry loop", "concrete_change": "Stop rerunning the same command; compare the failing assertions first and fix the token-reuse check in session.ts.", "expected_token_saving_pct": 20.0}
   ],
-  "cache_audit_summary": "前缀仅追加新消息、未被篡改，缓存命中率随会话增长稳定爬升至约 94%，无缓存击穿。", "tool_audit_summary": "read_file(build.log) 为唯一超大输出；run_pytest 连续 3 轮参数与失败输出完全重复。"
+  "cache_audit_summary": "The prefix only appended new messages and stayed intact; cache hit rate climbed steadily to ~94% with no cache bust.", "tool_audit_summary": "read_file(build.log) was the only oversized output; run_pytest repeated identical arguments and failure output for 3 rounds."
 }"""
 _CACHE_REPORT_TEMPLATE = """{
-  "health_score": 58, "executive_summary": "前 3 轮 Prompt Cache 命中率已爬升至 91%，但第 4 轮 System Prompt 中注入的秒级时间戳由 09:42:17 变为 09:42:18，导致已发送前缀在 system 段时间戳秒位分叉，命中率瞬间归零，预计额外浪费约 <bust_waste> tokens 的缓存重算成本。",
+  "health_score": 58, "executive_summary": "Cache hit rate climbed to 91% over the first 3 calls, but call 4 changed the per-second timestamp in the system prompt from 09:42:17 to 09:42:18. The sent prefix diverged at that second in the system section, resetting the hit rate to zero and wasting ~<bust_waste> tokens in cache recomputation.",
   "root_causes": [
-    {"category": "CACHE_BUST", "call_index": 4, "explanation": "动态时间戳位于可缓存前缀最前部的 System Prompt，秒级变化使后续所有工具定义与消息缓存全部失效。", "impact_tokens": <bust_waste>}
+    {"category": "CACHE_BUST", "call_index": 4, "explanation": "A dynamic timestamp sits at the front of the cacheable system prompt; a per-second change invalidates the cache for all following tool definitions and messages.", "impact_tokens": <bust_waste>}
   ],
   "recommendations": [
-    {"priority": 1, "title": "把动态时间戳移出 System Prompt", "concrete_change": "将 Current time 注入到当轮 user 消息末尾，保持 system、tools 与历史消息逐字节稳定。", "expected_token_saving_pct": 60.0},
-    {"priority": 2, "title": "冻结可缓存前缀", "concrete_change": "把 Prompt 拆为静态前缀（system + tools）与动态尾部，并为静态前缀设置显式 cache_control。", "expected_token_saving_pct": 40.0},
-    {"priority": 3, "title": "监控缓存命中率突变", "concrete_change": "在代理层记录每轮 cache_hit_ratio，一旦较上一轮下跌超过 25% 立即告警并输出 LCP 分叉片段。", "expected_token_saving_pct": 15.0}
+    {"priority": 1, "title": "Move the dynamic timestamp out of the system prompt", "concrete_change": "Inject Current time at the end of the current user message; keep system, tools, and history byte-identical.", "expected_token_saving_pct": 60.0},
+    {"priority": 2, "title": "Freeze the cacheable prefix", "concrete_change": "Split the prompt into a static prefix (system + tools) and a dynamic tail, and set explicit cache_control on the static prefix.", "expected_token_saving_pct": 40.0},
+    {"priority": 3, "title": "Monitor cache hit rate drops", "concrete_change": "Record cache_hit_ratio per call in the proxy; alert immediately when it falls more than 25% from the previous call and print the LCP divergence snippet.", "expected_token_saving_pct": 15.0}
   ],
-  "cache_audit_summary": "第 4 轮 system 段秒级时间戳变动造成前缀分叉，命中率 91% → 0%。", "tool_audit_summary": "代码审查仅使用小型 read_file/grep 结果，无超大输出、死重上下文或工具循环。"
+  "cache_audit_summary": "A per-second timestamp change in the call 4 system section diverged the prefix, dropping the hit rate from 91% to 0%.", "tool_audit_summary": "Code review used only small read_file/grep results; no oversized output, dead-weight context, or tool loops."
 }"""
 
 
@@ -127,7 +127,7 @@ def _anthropic_pair(
     assistant = {
         "role": "assistant",
         "content": [
-            {"type": "text", "text": f"我先调用 {name} 检查相关实现。"},
+            {"type": "text", "text": f"Calling {name} to inspect the relevant implementation."},
             {"type": "tool_use", "id": tool_id, "name": name, "input": args},
         ],
     }
@@ -146,8 +146,8 @@ def _cache_messages(round_index: int) -> list[dict[str, Any]]:
         )
     if round_index >= 3:
         messages += [
-            {"role": "assistant", "content": "会话刷新实现未校验 jti 重用，存在重放风险。"},
-            {"role": "user", "content": "继续检查中间件与测试覆盖。"},
+            {"role": "assistant", "content": "Refresh skips jti-reuse checks, allowing replay."},
+            {"role": "user", "content": "Continue checking middleware and test coverage."},
         ]
     if round_index >= 4:
         messages += _anthropic_pair(
@@ -155,8 +155,8 @@ def _cache_messages(round_index: int) -> list[dict[str, Any]]:
         )
     if round_index >= 5:
         messages += [
-            {"role": "assistant", "content": "中间件顺序正确，但缺少并发刷新测试断言。"},
-            {"role": "user", "content": "检查测试中 refreshSession 的覆盖情况。"},
+            {"role": "assistant", "content": "Middleware ordering is correct; tests missing."},
+            {"role": "user", "content": "Check test coverage for refreshSession."},
         ]
     if round_index >= 6:
         messages += _anthropic_pair(
@@ -303,7 +303,7 @@ def _seed_bloat_demo(store: TraceStore) -> None:
     calls = _seed_calls(
         store,
         run_id=BLOAT_RUN_ID,
-        title="Demo · 修复 Auth 会话刷新（14k 日志死重复利税）",
+        title="Demo · Fix auth session refresh (14k log dead-weight tax)",
         session_id="demo-session-bloat",
         protocol="openai_chat",
         bodies=bodies,
@@ -320,7 +320,7 @@ def _seed_cache_demo(store: TraceStore) -> None:
     calls = _seed_calls(
         store,
         run_id=CACHE_RUN_ID,
-        title="Demo · 代码审查（System 时间戳击穿 Prompt Cache）",
+        title="Demo · Code review (system timestamp busts prompt cache)",
         session_id="demo-session-cache",
         protocol="anthropic_messages",
         bodies=[_cache_body(index) for index in range(1, 7)],

@@ -42,9 +42,9 @@ interface TopBarProps {
 }
 
 const WS_LABELS: Record<WSConnectionStatus, string> = {
-  connected: "实时连接",
-  reconnecting: "重连中…",
-  disconnected: "已断开",
+  connected: "Live",
+  reconnecting: "Reconnecting...",
+  disconnected: "Disconnected",
 };
 
 export function TopBar({
@@ -86,17 +86,17 @@ export function TopBar({
           <div className="run-select-wrap">
             <select
               className="run-select"
-              aria-label="选择 Trace Run"
+              aria-label="Select trace run"
               value={selectedRunId ?? ""}
               onChange={(event) => onSelectRun(event.target.value === "" ? null : event.target.value)}
             >
-              <option value="">选择 Trace Run…</option>
+              <option value="">Select a trace run...</option>
               {selectedRunId !== null && !selectedExists ? (
                 <option value={selectedRunId}>{truncate(selectedRunId, 24)}</option>
               ) : null}
               {runs.map((run) => (
                 <option key={run.run_id} value={run.run_id}>
-                  {run.title} · {run.source === "demo" ? "Demo" : "实时"} · {run.call_count} 轮
+                  {run.title} · {run.source === "demo" ? "Demo" : "Live"} · {run.call_count} calls
                 </option>
               ))}
             </select>
@@ -109,17 +109,17 @@ export function TopBar({
             disabled={creatingRun}
           >
             {creatingRun ? <Loader2 size={14} className="spin" /> : <Plus size={14} />}
-            新建 Run
+            New Run
           </button>
           <button
             type="button"
             className="btn btn-ghost btn-sm btn-delete"
             onClick={onDeleteRun}
             disabled={selectedRunId === null || deletingRun}
-            title={selectedRunId === null ? "当前没有选中的 Run" : "删除当前 Run"}
+            title={selectedRunId === null ? "No run selected" : "Delete current run"}
           >
             {deletingRun ? <Loader2 size={14} className="spin" /> : <Trash2 size={14} />}
-            删除
+            Delete
           </button>
         </div>
 
@@ -128,26 +128,26 @@ export function TopBar({
           className="btn btn-demo"
           onClick={onLoadDemo}
           disabled={loadingDemo}
-          title="加载内置离线 Trace（含缓存击穿与上下文膨胀案例）并切换到 demo-bloat-tax"
+          title="Load the built-in offline traces (cache bust and context bloat demos) and switch to demo-bloat-tax"
         >
           {loadingDemo ? <Loader2 size={15} className="spin" /> : <Sparkles size={15} />}
-          {loadingDemo ? "正在载入 Demo…" : "加载离线 Demo"}
+          {loadingDemo ? "Loading demo..." : "Load Demo"}
         </button>
       </div>
 
       <div className="topbar-right">
-        <div className="status-capsules" aria-label="当前模型与权限">
+        <div className="status-capsules" aria-label="Current model and permissions">
           <span
             className={`status-capsule ${modelMissing ? "capsule-warn" : ""}`}
-            title={modelMissing ? "尚未配置 API Key，点击「模型设置」完成配置" : "当前模型配置"}
+            title={modelMissing ? "No API key configured; open Settings to finish setup" : "Current model configuration"}
           >
             <Cpu size={13} />
-            <span className="capsule-preset">{settings?.preset ?? "未配置"}</span>
+            <span className="capsule-preset">{settings?.preset ?? "Unconfigured"}</span>
             <span className="capsule-divider" aria-hidden="true" />
             <span className="capsule-value">{settings?.model ?? "—"}</span>
             {modelMissing ? <span className="capsule-dot" aria-hidden="true" /> : null}
           </span>
-          <span className="status-capsule" title="工作台权限模式">
+          <span className="status-capsule" title="Workbench permission mode">
             <ShieldCheck size={13} />
             <span className="capsule-value">
               {settings ? PERMISSION_LABELS[settings.permission_mode] : "—"}
@@ -157,7 +157,7 @@ export function TopBar({
 
         <button type="button" className="btn btn-secondary btn-sm" onClick={onOpenSettings}>
           <Settings size={14} />
-          模型设置
+          Settings
         </button>
 
         <div className="popover-anchor">
@@ -169,7 +169,7 @@ export function TopBar({
             aria-haspopup="dialog"
           >
             <Stethoscope size={14} />
-            运行时诊断
+            Runtime Diagnostics
           </button>
           {diagnosticsOpen ? (
             <DiagnosticsPopover onClose={() => setDiagnosticsOpen(false)} />
@@ -178,7 +178,7 @@ export function TopBar({
 
         <span
           className={`ws-pill ws-${wsStatus}`}
-          title="WebSocket /ws/events 实时事件连接状态"
+          title="WebSocket /ws/events live connection status"
           role="status"
         >
           <span className="ws-dot" aria-hidden="true" />
@@ -189,8 +189,8 @@ export function TopBar({
           type="button"
           className="icon-btn theme-toggle"
           onClick={onToggleTheme}
-          title={theme === "light" ? "切换到深色主题" : "切换到浅色主题"}
-          aria-label={theme === "light" ? "切换到深色主题" : "切换到浅色主题"}
+          title={theme === "light" ? "Switch to dark theme" : "Switch to light theme"}
+          aria-label={theme === "light" ? "Switch to dark theme" : "Switch to light theme"}
         >
           {theme === "light" ? <Moon size={16} /> : <Sun size={16} />}
         </button>

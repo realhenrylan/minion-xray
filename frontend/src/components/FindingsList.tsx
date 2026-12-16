@@ -28,7 +28,7 @@ export function FindingsList({ findings, selectedCallIndex, onSelectCall }: Find
     return (
       <div className="findings-empty">
         <CheckCircle2 size={18} />
-        <span>未发现健康病灶，上下文保持清爽。</span>
+        <span>No health findings; context is clean.</span>
       </div>
     );
   }
@@ -48,7 +48,7 @@ export function FindingsList({ findings, selectedCallIndex, onSelectCall }: Find
             selectedCallIndex === finding.call_index ? "is-selected" : ""
           }`}
           onClick={() => onSelectCall(finding.call_index)}
-          title="点击定位到对应轮次"
+          title="Click to jump to the matching call"
         >
           <span className={`severity-badge severity-badge-${finding.severity}`}>
             <SeverityIcon severity={finding.severity} />
@@ -62,7 +62,7 @@ export function FindingsList({ findings, selectedCallIndex, onSelectCall }: Find
             <span className="finding-meta">
               <span className="code-chip">{finding.code}</span>
               <span className="finding-code-name">{FINDING_LABELS[finding.code]}</span>
-              <span className="finding-call">第 {finding.call_index} 轮</span>
+              <span className="finding-call">Call #{finding.call_index}</span>
             </span>
             <span className="finding-summary">{finding.summary}</span>
           </span>

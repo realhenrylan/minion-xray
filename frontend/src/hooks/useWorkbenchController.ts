@@ -40,10 +40,10 @@ export interface WorkbenchController {
 
 function chunkFallbackText(kind: "status" | "approval" | "final_text"): string {
   if (kind === "approval") {
-    return "工具调用等待审批…";
+    return "Tool call awaiting approval...";
   }
   if (kind === "status") {
-    return "OpenMinion 正在处理…";
+    return "OpenMinion is working...";
   }
   return "";
 }
@@ -92,8 +92,8 @@ export function useWorkbenchController(options: WorkbenchControllerOptions): Wor
         onNotifyRef.current(
           "info",
           event.payload.source === "doctor"
-            ? "AI 医生请求执行工具：请在左侧审批卡片中处理"
-            : `工具「${event.payload.tool_name}」等待审批`,
+            ? "AI Doctor requested a tool call: review it in the approval card on the left"
+            : `Tool "${event.payload.tool_name}" awaits approval`,
         );
         break;
       }

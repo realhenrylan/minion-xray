@@ -17,20 +17,20 @@ const GUIDE_STEPS: Array<{
   {
     num: "01",
     icon: Layers,
-    title: "加载离线案例",
-    desc: "一键导入 demo-bloat-tax，立即获得包含缓存击穿与上下文膨胀的完整 Trace。",
+    title: "Load the offline demo",
+    desc: "Import demo-bloat-tax in one click and get a complete trace with cache busts and context bloat.",
   },
   {
     num: "02",
     icon: ScanLine,
-    title: "透视 Token 与缓存",
-    desc: "在 X-Ray 图表中查看各轮上下文构成、命中率骤降红点与精确浪费 Token。",
+    title: "Inspect tokens and cache",
+    desc: "Explore per-call context composition, red cache-bust markers, and exact wasted-token counts in X-Ray charts.",
   },
   {
     num: "03",
     icon: Stethoscope,
-    title: "让 AI 医生开处方",
-    desc: "调度 OpenMinion 审计 Subagent，输出带优先级与节省估算的优化建议。",
+    title: "Get an AI Doctor report",
+    desc: "Run OpenMinion audit subagents for prioritized recommendations with token-savings estimates.",
   },
 ];
 
@@ -42,22 +42,23 @@ export function EmptyGuide({
   onFocusComposer,
 }: EmptyGuideProps) {
   return (
-    <section className="empty-guide" aria-label="快速开始">
+    <section className="empty-guide" aria-label="Quick start">
       <div className="empty-guide-card">
         <div className="empty-guide-badge">
           <Sparkles size={14} />
-          3 步看懂 Minion X-Ray
+          Understand Minion X-Ray in 3 steps
         </div>
-        <h2 className="empty-guide-title">透视 OpenMinion 的每一枚 Token 与每一次缓存击穿</h2>
+        <h2 className="empty-guide-title">See every OpenMinion token and every cache bust</h2>
         <p className="empty-guide-lead">
-          当前还没有任何 Trace Run。加载内置离线 Demo，30 秒内看懂上下文膨胀、Prompt Cache
-          命中率骤降与 AI 医生优化处方；也可以直接在左侧工作台向 OpenMinion 下达真实任务，实时采集调用数据。
+          No trace runs yet. Load the built-in offline demo to understand context bloat, prompt cache
+          hit-rate drops, and AI Doctor recommendations in 30 seconds; or send a real task to
+          OpenMinion in the left workbench to capture calls live.
         </p>
 
         <div className="empty-guide-actions">
           <button type="button" className="btn btn-demo btn-lg" onClick={onLoadDemo} disabled={loadingDemo}>
             {loadingDemo ? <Loader2 size={16} className="spin" /> : <Sparkles size={16} />}
-            {loadingDemo ? "正在载入 Demo…" : "加载离线 Demo"}
+            {loadingDemo ? "Loading demo..." : "Load Demo"}
           </button>
           <button
             type="button"
@@ -66,10 +67,10 @@ export function EmptyGuide({
             disabled={creatingRun}
           >
             {creatingRun ? <Loader2 size={16} className="spin" /> : <MessageSquarePlus size={16} />}
-            新建空白 Run
+            New Run
           </button>
           <button type="button" className="btn btn-ghost btn-lg" onClick={onFocusComposer}>
-            去左侧输入任务 →
+            Enter a task on the left →
           </button>
         </div>
 

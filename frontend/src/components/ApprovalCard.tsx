@@ -16,8 +16,8 @@ interface ApprovalCardProps {
 }
 
 const SOURCE_META: Record<ApprovalItem["source"], { label: string; detail: string }> = {
-  workbench: { label: "工作台 · 工具调用", detail: "OpenMinion 工作台请求执行工具" },
-  doctor: { label: "AI 医生 · 导出补丁", detail: "AI 医生请求写入优化补丁" },
+  workbench: { label: "Workbench · Tool Call", detail: "OpenMinion Workbench requested tool execution" },
+  doctor: { label: "AI Doctor · Export Patch", detail: "AI Doctor requested writing an optimization patch" },
 };
 
 export function ApprovalCard({ approval, onDecide }: ApprovalCardProps) {
@@ -40,11 +40,11 @@ export function ApprovalCard({ approval, onDecide }: ApprovalCardProps) {
         </span>
         <div className="approval-heading">
           <div className="approval-topline">
-            <span className="approval-title">需要你的审批</span>
+            <span className="approval-title">Approval Required</span>
             <span className={`source-chip source-${approval.source}`}>{sourceMeta.label}</span>
           </div>
           <div className="approval-tool-line">
-            <span className="approval-tool-prefix">请求工具</span>
+            <span className="approval-tool-prefix">Requested tool</span>
             <code className="tool-name">{approval.tool_name}</code>
             <span className="approval-source-detail">{sourceMeta.detail}</span>
           </div>
@@ -55,10 +55,10 @@ export function ApprovalCard({ approval, onDecide }: ApprovalCardProps) {
               approval.decision === "allow_once" ? "state-allowed" : "state-denied"
             }`}
           >
-            {approval.decision === "allow_once" ? "已允许" : "已拒绝"}
+            {approval.decision === "allow_once" ? "Allowed" : "Denied"}
           </span>
         ) : (
-          <span className="approval-state-badge state-pending">待审批</span>
+          <span className="approval-state-badge state-pending">Pending</span>
         )}
       </header>
 
@@ -69,17 +69,17 @@ export function ApprovalCard({ approval, onDecide }: ApprovalCardProps) {
 
       {argEntries.length > 0 ? (
         <details className="approval-args" open>
-          <summary>调用参数（JSON）</summary>
+          <summary>Arguments (JSON)</summary>
           <pre className="json-block">{formatJson(approval.args)}</pre>
         </details>
       ) : (
-        <div className="approval-args-empty">本次调用无可展示参数（空对象）。</div>
+        <div className="approval-args-empty">No arguments to show for this call (empty object).</div>
       )}
 
       {approval.error ? (
         <div className="inline-alert inline-alert-error" role="alert">
           <AlertTriangle size={14} />
-          <span>提交审批失败：{approval.error}</span>
+          <span>Failed to submit approval: {approval.error}</span>
         </div>
       ) : null}
 
@@ -92,12 +92,12 @@ export function ApprovalCard({ approval, onDecide }: ApprovalCardProps) {
           {approval.decision === "allow_once" ? (
             <>
               <CheckCircle2 size={16} />
-              <span>该项操作已获允许（仅本次生效），OpenMinion 将继续执行。</span>
+              <span>Action allowed once. OpenMinion will continue.</span>
             </>
           ) : (
             <>
               <Ban size={16} />
-              <span>该项操作已被拒绝，OpenMinion 将跳过该工具调用。</span>
+              <span>Action denied. OpenMinion will skip this tool call.</span>
             </>
           )}
         </div>
@@ -110,7 +110,7 @@ export function ApprovalCard({ approval, onDecide }: ApprovalCardProps) {
             onClick={() => onDecide(approval.approval_id, "deny")}
           >
             {approval.pending ? <Loader2 size={15} className="spin" /> : <XCircle size={15} />}
-            拒绝
+            Deny
           </button>
           <button
             type="button"
@@ -119,7 +119,7 @@ export function ApprovalCard({ approval, onDecide }: ApprovalCardProps) {
             onClick={() => onDecide(approval.approval_id, "allow_once")}
           >
             {approval.pending ? <Loader2 size={15} className="spin" /> : <CheckCircle2 size={15} />}
-            允许本次
+            Allow Once
           </button>
         </div>
       )}

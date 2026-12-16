@@ -41,7 +41,7 @@ function DoctorReportView({ report, updatedAt }: { report: DiagnosisReport; upda
   return (
     <div className="doctor-report">
       <section className="doctor-hero">
-        <div className={`score-ring tone-${tone}`} style={ringStyle} aria-label={`健康评分 ${report.health_score}`}>
+        <div className={`score-ring tone-${tone}`} style={ringStyle} aria-label={`Health score ${report.health_score}`}>
           <div className="score-ring-inner">
             <span className="score-number num">{report.health_score}</span>
             <span className="score-denom">/ 100</span>
@@ -49,7 +49,7 @@ function DoctorReportView({ report, updatedAt }: { report: DiagnosisReport; upda
         </div>
         <div className="doctor-hero-body">
           <div className="eyebrow">
-            OpenMinion 诊断报告 · {updatedAt ? formatTimestamp(updatedAt) : report.run_id}
+            OpenMinion Diagnosis Report · {updatedAt ? formatTimestamp(updatedAt) : report.run_id}
           </div>
           <p className="doctor-summary">{report.executive_summary}</p>
         </div>
@@ -62,14 +62,14 @@ function DoctorReportView({ report, updatedAt }: { report: DiagnosisReport; upda
               <Database size={16} />
             </span>
             <div>
-              <h4 className="audit-title">Prompt Cache 审计</h4>
+              <h4 className="audit-title">Prompt Cache Audit</h4>
               <span className="audit-sub">Cache Audit Subagent</span>
             </div>
           </div>
           <p className="audit-text">
             {report.cache_audit_summary.trim().length > 0
               ? report.cache_audit_summary
-              : "该 Subagent 未返回额外 Cache 审计结论。"}
+              : "This subagent returned no additional cache audit findings."}
           </p>
         </section>
         <section className="audit-card">
@@ -78,20 +78,20 @@ function DoctorReportView({ report, updatedAt }: { report: DiagnosisReport; upda
               <Wrench size={16} />
             </span>
             <div>
-              <h4 className="audit-title">工具调用审计</h4>
+              <h4 className="audit-title">Tool Call Audit</h4>
               <span className="audit-sub">Tool Audit Subagent</span>
             </div>
           </div>
           <p className="audit-text">
             {report.tool_audit_summary.trim().length > 0
               ? report.tool_audit_summary
-              : "该 Subagent 未返回额外工具审计结论。"}
+              : "This subagent returned no additional tool audit findings."}
           </p>
         </section>
       </div>
 
       <section className="doctor-section">
-        <h4 className="doctor-section-title">根因分析（按影响 Token 排序）</h4>
+        <h4 className="doctor-section-title">Root Causes (ranked by token impact)</h4>
         {causes.length > 0 ? (
           <ol className="cause-list">
             {causes.map((cause, index) => (
@@ -99,9 +99,9 @@ function DoctorReportView({ report, updatedAt }: { report: DiagnosisReport; upda
                 <div className="cause-head">
                   <span className="cause-rank num">#{index + 1}</span>
                   <span className="code-chip">{cause.category}</span>
-                  <span className="cause-call">第 {cause.call_index} 轮</span>
+                  <span className="cause-call">Call #{cause.call_index}</span>
                   <span className="cause-impact num">
-                    影响约 {formatTokens(cause.impact_tokens)} Token
+                    ~{formatTokens(cause.impact_tokens)} tokens impacted
                   </span>
                 </div>
                 <p className="cause-text">{cause.explanation}</p>
@@ -109,12 +109,12 @@ function DoctorReportView({ report, updatedAt }: { report: DiagnosisReport; upda
             ))}
           </ol>
         ) : (
-          <div className="muted-line">未报告明确根因。</div>
+          <div className="muted-line">No explicit root causes reported.</div>
         )}
       </section>
 
       <section className="doctor-section">
-        <h4 className="doctor-section-title">优化建议（按优先级排序）</h4>
+        <h4 className="doctor-section-title">Recommendations (ranked by priority)</h4>
         {recommendations.length > 0 ? (
           <ol className="rec-list">
             {recommendations.map((rec, index) => (
@@ -123,7 +123,7 @@ function DoctorReportView({ report, updatedAt }: { report: DiagnosisReport; upda
                   <span className="priority-badge">P{rec.priority}</span>
                   <span className="rec-title">{rec.title}</span>
                   <span className="rec-saving num">
-                    预计节省 {formatPctValue(rec.expected_token_saving_pct, 1)}
+                    Est. savings {formatPctValue(rec.expected_token_saving_pct, 1)}
                   </span>
                 </div>
                 <p className="rec-text">{rec.concrete_change}</p>
@@ -131,14 +131,14 @@ function DoctorReportView({ report, updatedAt }: { report: DiagnosisReport; upda
             ))}
           </ol>
         ) : (
-          <div className="muted-line">未返回优化建议。</div>
+          <div className="muted-line">No recommendations returned.</div>
         )}
       </section>
 
       <footer className="evidence-footer">
         <div className="evidence-title">
           <FileCode2 size={14} />
-          诊断证据元信息
+          Diagnostic Evidence Metadata
         </div>
         <div className="evidence-grid">
           <div className="evidence-cell">
@@ -165,10 +165,10 @@ export function DoctorPanel({ run, diagnosing, error, onDiagnose }: DoctorPanelP
         <div className="doctor-actions-copy">
           <h3 className="card-title">
             <Stethoscope size={16} />
-            OpenMinion AI 医生
+            OpenMinion AI Doctor
           </h3>
           <p className="card-hint">
-            调度 Cache 审计与工具审计两个 OpenMinion Subagent，为当前 Run 生成结构化优化处方。
+            Dispatch the Cache Audit and Tool Audit OpenMinion subagents to generate a structured optimization plan for the current run.
           </p>
         </div>
         <div className="doctor-actions-controls">
@@ -179,7 +179,7 @@ export function DoctorPanel({ run, diagnosing, error, onDiagnose }: DoctorPanelP
               disabled={diagnosing || !run}
               onChange={(event) => setExportPatch(event.target.checked)}
             />
-            <span>导出优化补丁（演示审批弹窗）</span>
+            <span>Export optimization patch (triggers approval)</span>
           </label>
           <button
             type="button"
@@ -188,7 +188,7 @@ export function DoctorPanel({ run, diagnosing, error, onDiagnose }: DoctorPanelP
             onClick={() => onDiagnose(exportPatch)}
           >
             {diagnosing ? <Loader2 size={16} className="spin" /> : <Sparkles size={16} />}
-            {diagnosing ? "AI 医生会诊中…" : "一键让 OpenMinion AI 医生诊断"}
+            {diagnosing ? "AI Doctor diagnosing..." : "Run AI Doctor"}
           </button>
         </div>
       </section>
@@ -196,14 +196,14 @@ export function DoctorPanel({ run, diagnosing, error, onDiagnose }: DoctorPanelP
       {error ? (
         <div className="inline-alert inline-alert-error" role="alert">
           <AlertCircle size={16} />
-          <span>诊断失败：{error}</span>
+          <span>Diagnosis failed: {error}</span>
         </div>
       ) : null}
 
       {diagnosing ? (
         <div className="doctor-running">
           <Loader2 size={16} className="spin" />
-          <span>OpenMinion AI 医生正在会诊：Cache 审计 Subagent 与工具审计 Subagent 执行中…</span>
+          <span>OpenMinion AI Doctor is diagnosing: Cache Audit and Tool Audit subagents running...</span>
         </div>
       ) : null}
 
@@ -215,9 +215,9 @@ export function DoctorPanel({ run, diagnosing, error, onDiagnose }: DoctorPanelP
             <Stethoscope size={22} />
           </div>
           <div>
-            <h4>尚未生成诊断报告</h4>
+            <h4>No diagnosis report yet</h4>
             <p>
-              点击上方按钮，让 OpenMinion AI 医生审视当前 Run 的缓存命中曲线、上下文膨胀与工具调用轨迹，输出带 Token 节省估算的优化处方。
+              Click the button above to have OpenMinion AI Doctor inspect this run's cache hit curve, context bloat, and tool call trace, then produce an optimization plan with token-savings estimates.
             </p>
           </div>
         </div>

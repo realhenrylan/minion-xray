@@ -91,8 +91,8 @@ function extractLoadDemoRunId(result: unknown): string | null {
 }
 
 function formatRunTitle(): string {
-  const clock = new Date().toLocaleTimeString("zh-CN", { hour12: false });
-  return `新 Run · ${clock}`;
+  const clock = new Date().toLocaleTimeString("en-US", { hour12: false });
+  return `New Run · ${clock}`;
 }
 
 export function useTraceWorkspace(): TraceWorkspaceController {
@@ -166,21 +166,21 @@ export function useTraceWorkspace(): TraceWorkspaceController {
     if (healthResult.status === "fulfilled") {
       setHealth(healthResult.value);
     } else {
-      errors.push(`健康检查失败：${errorMessage(healthResult.reason)}`);
+      errors.push(`Health check failed: ${errorMessage(healthResult.reason)}`);
     }
     if (settingsResult.status === "fulfilled") {
       setSettings(settingsResult.value.settings);
       setPresets(settingsResult.value.presets);
     } else {
-      errors.push(`读取设置失败：${errorMessage(settingsResult.reason)}`);
+      errors.push(`Failed to load settings: ${errorMessage(settingsResult.reason)}`);
     }
     if (runsResult.status === "fulfilled") {
       applyRuns(runsResult.value, true);
     } else {
-      errors.push(`读取 Run 列表失败：${errorMessage(runsResult.reason)}`);
+      errors.push(`Failed to load runs: ${errorMessage(runsResult.reason)}`);
       setRunsLoaded(true);
     }
-    setBootstrapError(errors.length > 0 ? errors.join("；") : null);
+    setBootstrapError(errors.length > 0 ? errors.join("; ") : null);
   }, [applyRuns]);
 
   useEffect(() => {
@@ -332,7 +332,7 @@ export function useTraceWorkspace(): TraceWorkspaceController {
     async (exportPatch: boolean): Promise<string | null> => {
       const runId = selectedRunIdRef.current;
       if (runId === null) {
-        return "请先选择一个 Trace Run";
+        return "Select a trace run first";
       }
       if (diagnosingRef.current) {
         return null;
@@ -487,7 +487,7 @@ export function useTraceWorkspace(): TraceWorkspaceController {
             diagnosisTokenRef.current += 1;
             diagnosingRef.current = false;
             setDiagnosing(false);
-            setDiagnosisError(`${event.payload.error_code}：${event.payload.message}`);
+            setDiagnosisError(`${event.payload.error_code}: ${event.payload.message}`);
             if (runDetailRef.current?.run_id === event.run_id) {
               detailVersionRef.current += 1;
               setRunDetail((prev) =>

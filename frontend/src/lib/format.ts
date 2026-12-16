@@ -21,39 +21,39 @@ export const SEGMENT_KINDS: readonly SegmentKind[] = [
 ];
 
 export const SEGMENT_LABELS: Record<SegmentKind, string> = {
-  system: "系统提示",
-  tools: "工具定义",
-  user: "用户消息",
-  assistant: "助手回复",
-  thinking: "思考过程",
-  tool_call: "工具调用",
-  tool_result: "工具结果",
+  system: "System Prompt",
+  tools: "Tool Definitions",
+  user: "User Message",
+  assistant: "Assistant Reply",
+  thinking: "Reasoning",
+  tool_call: "Tool Call",
+  tool_result: "Tool Result",
 };
 
 export const SEVERITY_LABELS: Record<Severity, string> = {
-  info: "提示",
-  warn: "警告",
-  critical: "严重",
+  info: "Info",
+  warn: "Warning",
+  critical: "Critical",
 };
 
 export const FINDING_LABELS: Record<FindingCode, string> = {
-  BLOAT_TOOL_OUTPUT: "工具输出膨胀",
-  CACHE_BUST: "缓存前缀击穿",
-  LOOP_THRASHING: "工具空转循环",
-  DEAD_WEIGHT_CONTEXT: "死权重复利税",
+  BLOAT_TOOL_OUTPUT: "Tool Output Bloat",
+  CACHE_BUST: "Prompt Cache Bust",
+  LOOP_THRASHING: "Tool Call Loop",
+  DEAD_WEIGHT_CONTEXT: "Dead-Weight Context",
 };
 
 export const PROTOCOL_LABELS: Record<ProtocolKind, string> = {
   openai_chat: "OpenAI Chat",
   openai_responses: "OpenAI Responses",
   anthropic_messages: "Anthropic Messages",
-  unknown: "未知协议",
+  unknown: "Unknown",
 };
 
 export const PERMISSION_LABELS: Record<PermissionMode, string> = {
-  ask: "逐次询问审批",
-  read_only: "只读模式",
-  workspace_auto: "工作区内自动",
+  ask: "Ask Every Time",
+  read_only: "Read-Only",
+  workspace_auto: "Workspace Auto",
 };
 
 export const SEVERITY_RANK: Record<Severity, number> = {
@@ -128,7 +128,7 @@ export function formatTimestamp(iso: string): string {
   if (Number.isNaN(date.getTime())) {
     return iso;
   }
-  return new Intl.DateTimeFormat("zh-CN", {
+  return new Intl.DateTimeFormat("en-US", {
     month: "2-digit",
     day: "2-digit",
     hour: "2-digit",
@@ -143,7 +143,7 @@ export function formatClock(iso: string): string {
   if (Number.isNaN(date.getTime())) {
     return "";
   }
-  return new Intl.DateTimeFormat("zh-CN", {
+  return new Intl.DateTimeFormat("en-US", {
     hour: "2-digit",
     minute: "2-digit",
     second: "2-digit",
@@ -155,16 +155,16 @@ export function truncateMiddle(value: string, maxLength = 22): string {
   if (value.length <= maxLength) {
     return value;
   }
-  const head = Math.ceil((maxLength - 1) / 2);
-  const tail = Math.floor((maxLength - 1) / 2);
-  return `${value.slice(0, head)}…${value.slice(value.length - tail)}`;
+  const head = Math.ceil((maxLength - 3) / 2);
+  const tail = Math.floor((maxLength - 3) / 2);
+  return `${value.slice(0, head)}...${value.slice(value.length - tail)}`;
 }
 
 export function truncate(value: string, maxLength = 180): string {
   if (value.length <= maxLength) {
     return value;
   }
-  return `${value.slice(0, maxLength - 1)}…`;
+  return `${value.slice(0, maxLength - 3)}...`;
 }
 
 export function formatJson(value: unknown): string {
@@ -273,5 +273,5 @@ export function errorMessage(error: unknown): string {
   if (error instanceof Error && error.message.trim().length > 0) {
     return error.message;
   }
-  return "发生未知错误";
+  return "Unknown error";
 }

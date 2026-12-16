@@ -378,12 +378,12 @@ export function workbenchReducer(state: WorkbenchState, action: WorkbenchAction)
           streamingText: "",
           dismissedTurns: [...run.dismissedTurns, action.turnId],
         };
-        return appendMessage(cleared, "assistant", "已停止本轮执行。", "notice", action.ts);
+        return appendMessage(cleared, "assistant", "Turn execution stopped.", "notice", action.ts);
       });
 
     case "cancel_failed":
       return patchRun(state, action.runId, (run) => {
-        const message = `停止失败：${action.message}`;
+        const message = `Failed to stop: ${action.message}`;
         return appendMessage(
           { ...run, lastErrors: [message] },
           "assistant",

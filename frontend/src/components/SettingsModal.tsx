@@ -29,9 +29,9 @@ interface SettingsModalProps {
 }
 
 const PERMISSION_OPTIONS: Array<{ value: PermissionMode; label: string; desc: string }> = [
-  { value: "ask", label: "逐次询问审批（ask）", desc: "工具调用前弹出审批卡片，由你决定允许本次或拒绝" },
-  { value: "read_only", label: "只读模式（read_only）", desc: "仅允许读取与检索，禁止写入文件或执行变更" },
-  { value: "workspace_auto", label: "工作区内自动（workspace_auto）", desc: "工作目录内的常规工具调用自动放行，减少打断" },
+  { value: "ask", label: "Ask Every Time (ask)", desc: "Show an approval card before each tool call; choose Allow Once or Deny" },
+  { value: "read_only", label: "Read-Only (read_only)", desc: "Allow reads and searches only; block file writes and mutations" },
+  { value: "workspace_auto", label: "Workspace Auto (workspace_auto)", desc: "Auto-approve routine tool calls inside the workspace to reduce interruptions" },
 ];
 
 export function SettingsModal({
@@ -76,15 +76,15 @@ export function SettingsModal({
       return;
     }
     if (model.trim().length === 0) {
-      setLocalError("请填写模型名称（model）。");
+      setLocalError("Enter a model name (model).");
       return;
     }
     if (upstreamBaseUrl.trim().length === 0) {
-      setLocalError("请在「高级选项」中填写上游 Base URL。");
+      setLocalError("Enter an upstream Base URL under Advanced Options.");
       return;
     }
     if (workspaceDir.trim().length === 0) {
-      setLocalError("请填写 OpenMinion 工作目录（workspace_dir）。");
+      setLocalError("Enter the OpenMinion workspace directory (workspace_dir).");
       return;
     }
     setLocalError(null);
@@ -122,10 +122,10 @@ export function SettingsModal({
             </span>
             <div>
               <h2 id="settings-modal-title" className="modal-title">
-                模型与权限设置
+                Model &amp; Permission Settings
               </h2>
               <p className="modal-subtitle">
-                配置 OpenMinion 使用的模型供应商、API Key、工作目录与工具权限。
+                Configure the model provider, API key, workspace directory, and tool permissions for OpenMinion.
               </p>
             </div>
           </div>
@@ -134,7 +134,7 @@ export function SettingsModal({
             className="icon-btn"
             onClick={onClose}
             disabled={saving}
-            aria-label="关闭设置"
+            aria-label="Close settings"
           >
             <X size={18} />
           </button>
@@ -143,10 +143,10 @@ export function SettingsModal({
         <div className="modal-body settings-body">
           <section className="form-section">
             <div className="form-label-row">
-              <label className="form-label">模型供应商预设</label>
-              <span className="form-hint">切换预设将自动填充默认模型与上游地址</span>
+              <label className="form-label">Model Provider Preset</label>
+              <span className="form-hint">Switching presets auto-fills the default model and upstream URL</span>
             </div>
-            <div className="preset-grid" role="radiogroup" aria-label="模型供应商预设">
+            <div className="preset-grid" role="radiogroup" aria-label="Model provider presets">
               {presets.map((info) => {
                 const active = info.preset === preset;
                 return (
@@ -160,7 +160,7 @@ export function SettingsModal({
                     onClick={() => choosePreset(info)}
                   >
                     <span className="preset-name">{info.label}</span>
-                    <span className="preset-model">{info.default_model || "自定义模型"}</span>
+                    <span className="preset-model">{info.default_model || "Custom model"}</span>
                   </button>
                 );
               })}
@@ -170,7 +170,7 @@ export function SettingsModal({
           <div className="form-grid">
             <div className="form-field">
               <label className="form-label" htmlFor="settings-model">
-                模型名称（model）
+                Model Name (model)
               </label>
               <input
                 id="settings-model"
@@ -178,14 +178,14 @@ export function SettingsModal({
                 type="text"
                 value={model}
                 disabled={saving}
-                placeholder="例如 deepseek-chat"
+                placeholder="e.g. deepseek-chat"
                 onChange={(event) => setModel(event.target.value)}
               />
             </div>
 
             <div className="form-field">
               <label className="form-label" htmlFor="settings-workspace">
-                工作目录（workspace_dir）
+                Workspace Directory (workspace_dir)
               </label>
               <input
                 id="settings-workspace"
@@ -193,7 +193,7 @@ export function SettingsModal({
                 type="text"
                 value={workspaceDir}
                 disabled={saving}
-                placeholder="OpenMinion Agent 可操作的工作目录路径"
+                placeholder="Directory the OpenMinion agent can operate in"
                 onChange={(event) => setWorkspaceDir(event.target.value)}
               />
             </div>
@@ -213,10 +213,10 @@ export function SettingsModal({
                   autoComplete="off"
                   placeholder={
                     settings.has_api_key
-                      ? `留空保持现有 Key（${settings.api_key_masked}）`
-                      : `输入 API Key${
+                      ? `Leave blank to keep the current key (${settings.api_key_masked})`
+                      : `Enter API key${
                           selectedPreset?.api_key_env
-                            ? `（环境变量：${selectedPreset.api_key_env}）`
+                            ? ` (env: ${selectedPreset.api_key_env})`
                             : ""
                         }`
                   }
@@ -226,8 +226,8 @@ export function SettingsModal({
                   type="button"
                   className="icon-btn key-toggle"
                   onClick={() => setShowKey((visible) => !visible)}
-                  aria-label={showKey ? "隐藏 API Key" : "显示 API Key"}
-                  title={showKey ? "隐藏" : "显示"}
+                  aria-label={showKey ? "Hide API key" : "Show API key"}
+                  title={showKey ? "Hide" : "Show"}
                 >
                   {showKey ? <EyeOff size={15} /> : <Eye size={15} />}
                 </button>
@@ -236,13 +236,13 @@ export function SettingsModal({
                 <div className="key-configured-hint">
                   <CheckCircle2 size={14} />
                   <span>
-                    已配置 API Key：<code className="code-chip">{settings.api_key_masked}</code>
-                    ，留空提交将保持原 Key 不变。
+                    API key configured: <code className="code-chip">{settings.api_key_masked}</code>
+                    . Leave blank to keep the existing key.
                   </span>
                 </div>
               ) : (
                 <div className="form-hint">
-                  尚未配置 API Key；配置后即可调用所选供应商的模型。
+                  No API key configured yet; add one to call models from the selected provider.
                 </div>
               )}
             </div>
@@ -250,9 +250,9 @@ export function SettingsModal({
             <div className="form-field form-field-full">
               <span className="form-label">
                 <ShieldCheck size={14} className="inline-icon" />
-                工具权限模式（permission_mode）
+                Tool Permission Mode (permission_mode)
               </span>
-              <div className="mode-options" role="radiogroup" aria-label="权限模式">
+              <div className="mode-options" role="radiogroup" aria-label="Permission mode">
                 {PERMISSION_OPTIONS.map((option) => {
                   const active = option.value === permissionMode;
                   return (
@@ -282,11 +282,11 @@ export function SettingsModal({
           <details className="advanced-options">
             <summary>
               <ChevronDown size={15} className="advanced-chevron" aria-hidden="true" />
-              高级选项（通常无需修改）
+              Advanced Options (usually unchanged)
             </summary>
             <div className="advanced-body">
               <label className="form-label" htmlFor="settings-upstream">
-                上游 Base URL（upstream_base_url）
+                Upstream Base URL (upstream_base_url)
               </label>
               <input
                 id="settings-upstream"
@@ -298,7 +298,7 @@ export function SettingsModal({
                 onChange={(event) => setUpstreamBaseUrl(event.target.value)}
               />
               <p className="form-hint">
-                仅在使用自定义网关或自建推理端点时修改；普通使用保持预设默认值即可。
+                Only change this for custom gateways or self-hosted inference endpoints; otherwise keep the preset default.
               </p>
             </div>
           </details>
@@ -315,11 +315,11 @@ export function SettingsModal({
 
         <div className="modal-foot">
           <button type="button" className="btn btn-secondary" onClick={onClose} disabled={saving}>
-            取消
+            Cancel
           </button>
           <button type="submit" className="btn btn-accent" disabled={saving}>
             {saving ? <Loader2 size={15} className="spin" /> : <CheckCircle2 size={15} />}
-            {saving ? "保存中…" : "保存设置"}
+            {saving ? "Saving..." : "Save Settings"}
           </button>
         </div>
       </form>

@@ -75,11 +75,11 @@ def _bloat_findings(run_id: str, calls: list[LLMCallRecord]) -> list[HealthFindi
                     code="BLOAT_TOOL_OUTPUT",
                     severity="warn",
                     call_index=call.call_index,
-                    title=f"超大工具输出撑爆上下文：{segment.label}",
+                    title=f"Oversized tool output floods context: {segment.label}",
                     summary=(
-                        f"第 {call.call_index} 轮工具结果「{segment.label}」占用约 "
-                        f"{segment.estimated_tokens} tokens（占当轮 {segment.share_ratio:.0%}），"
-                        "建议截断、分页或仅保留摘要。"
+                        f'Tool result "{segment.label}" in call {call.call_index} used ~'
+                        f"{segment.estimated_tokens} tokens ({segment.share_ratio:.0%} of the round). "
+                        "Truncate, paginate, or keep only a summary."
                     ),
                     wasted_tokens=segment.estimated_tokens,
                     evidence={
@@ -113,12 +113,12 @@ def _cache_bust_findings(run_id: str, calls: list[LLMCallRecord]) -> list[Health
                 code="CACHE_BUST",
                 severity=severity,
                 call_index=call.call_index,
-                title=f"Prompt Cache 前缀被击穿：{diff.divergence_section}",
+                title=f"Prompt cache prefix busted: {diff.divergence_section}",
                 summary=(
-                    f"第 {call.call_index} 轮在「{diff.divergence_section}」第 "
-                    f"{diff.lcp_char_offset} 字符处篡改了已发送前缀，缓存命中率由 "
-                    f"{diff.prev_cache_hit_ratio:.0%} 跌至 {diff.curr_cache_hit_ratio:.0%}，"
-                    f"预计浪费 {diff.estimated_wasted_tokens} tokens。"
+                    f"Call {call.call_index} mutated the sent prefix at char {diff.lcp_char_offset} "
+                    f'in "{diff.divergence_section}", dropping cache hit rate from '
+                    f"{diff.prev_cache_hit_ratio:.0%} to {diff.curr_cache_hit_ratio:.0%} and wasting "
+                    f"~{diff.estimated_wasted_tokens} tokens."
                 ),
                 wasted_tokens=diff.estimated_wasted_tokens,
                 evidence={
@@ -174,10 +174,10 @@ def _loop_findings(run_id: str, calls: list[LLMCallRecord]) -> list[HealthFindin
                 code="LOOP_THRASHING",
                 severity="warn",
                 call_index=indices[LOOP_MIN_ROUNDS - 1],
-                title=f"工具调用陷入原地打转：{label}",
+                title=f"Tool call stuck in a loop: {label}",
                 summary=(
-                    f"连续 {len(run_calls)} 轮（第 {indices[0]}–{indices[-1]} 轮）以相同参数重复调用"
-                    f"「{label}」，疑似失败结果未被吸收，建议回看错误并改变策略。"
+                    f"Calls {indices[0]}\u2013{indices[-1]} ({len(run_calls)} consecutive rounds) repeated "
+                    f'"{label}" with identical arguments. Review the failure output and change strategy.'
                 ),
                 wasted_tokens=0,
                 evidence={
@@ -234,11 +234,11 @@ def _dead_weight_findings(run_id: str, calls: list[LLMCallRecord]) -> list[Healt
                     code="DEAD_WEIGHT_CONTEXT",
                     severity="warn",
                     call_index=indices[DEAD_WEIGHT_MIN_ROUNDS - 1],
-                    title=f"死重上下文持续复利计费：{label}",
+                    title=f"Dead-weight context billed every round: {label}",
                     summary=(
-                        f"约 {segment_tokens} tokens 的「{label}」结果在第 {indices[0]}–{indices[-1]} 轮"
-                        f"连续 {occurrences} 轮被重复携带，累计浪费约 {wasted} tokens，"
-                        "建议压缩为摘要或移出后续上下文。"
+                        f'~{segment_tokens} tokens of "{label}" from calls {indices[0]}'
+                        f"\u2013{indices[-1]} ({occurrences} consecutive rounds) were resent each turn, "
+                        f"wasting ~{wasted} tokens. Summarize or drop it from later context."
                     ),
                     wasted_tokens=wasted,
                     evidence={

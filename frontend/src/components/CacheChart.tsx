@@ -25,16 +25,16 @@ function buildTooltip(calls: LLMCallRecord[], dataIndex: number): string {
   }
   const diff = call.cache_diff;
   const diffHtml = diff
-    ? `<div class="xray-tip-alert">缓存前缀在第 ${diff.lcp_char_offset} 字符处击穿（${escapeHtml(
+    ? `<div class="xray-tip-alert">Cache prefix busted at char ${diff.lcp_char_offset} (${escapeHtml(
         diff.divergence_section,
-      )}），浪费约 ${formatTokens(diff.estimated_wasted_tokens)} Token · 点击红点查看 Diff</div>`
+      )}), wasting ~${formatTokens(diff.estimated_wasted_tokens)} tokens · Click the red dot for the diff</div>`
     : "";
   return [
     `<div class="xray-tip">`,
-    `<div class="xray-tip-title">第 ${call.call_index} 轮 · 命中率 ${formatPercent(call.cache_hit_ratio, 0)}</div>`,
-    `<div class="xray-tip-note">缓存复用 ${formatTokens(call.cached_input_tokens)} / ${formatTokens(
+    `<div class="xray-tip-title">Call #${call.call_index} · Hit rate ${formatPercent(call.cache_hit_ratio, 0)}</div>`,
+    `<div class="xray-tip-note">Cache reuse ${formatTokens(call.cached_input_tokens)} / ${formatTokens(
       call.input_tokens,
-    )} Token</div>`,
+    )} tokens</div>`,
     diffHtml,
     `</div>`,
   ].join("");
@@ -78,7 +78,7 @@ function buildOption(calls: LLMCallRecord[]): EChartsOption {
     },
     series: [
       {
-        name: "缓存命中率",
+        name: "Cache Hit Rate",
         type: "line",
         smooth: 0.25,
         connectNulls: false,
@@ -90,7 +90,7 @@ function buildOption(calls: LLMCallRecord[]): EChartsOption {
         data: hits,
       },
       {
-        name: "缓存击穿",
+        name: "Cache Bust",
         type: "line",
         smooth: false,
         connectNulls: false,
@@ -125,18 +125,18 @@ export function CacheChart({ calls, theme, onSelectCall, onOpenDiff }: CacheChar
       <div className="chart-legend" aria-hidden="true">
         <span className="chart-legend-item">
           <span className="legend-swatch legend-swatch-accent" />
-          缓存命中率
+          Cache Hit Rate
         </span>
         <span className="chart-legend-item">
           <span className="legend-swatch legend-swatch-danger" />
-          缓存击穿（点击红点查看 Diff）
+          Cache Bust (click a red dot for the diff)
         </span>
       </div>
       <div
         ref={containerRef}
         className="chart-box chart-box-cache"
         role="img"
-        aria-label="按轮次展示 Prompt Cache 命中率的折线图"
+        aria-label="Line chart of prompt cache hit rate by call"
       />
     </div>
   );

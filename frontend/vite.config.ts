@@ -1,8 +1,25 @@
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 
+const stripEChartsZhLocale: Plugin = {
+  name: "strip-echarts-zh-locale",
+  enforce: "pre",
+  transform(code, id) {
+    const file = id.replace(/\\/g, "/");
+    if (file.endsWith("/echarts/lib/i18n/langZH.js")) {
+      return { code: "export { default } from './langEN.js';", map: null };
+    }
+    const cjkWidthProbe = String.fromCharCode(0x56fd);
+    const fullWidthProbe = String.fromCharCode(0xff2d);
+    if (file.includes("/zrender/lib/") && code.includes(cjkWidthProbe)) {
+      return { code: code.replaceAll(cjkWidthProbe, fullWidthProbe), map: null };
+    }
+    return null;
+  },
+};
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [stripEChartsZhLocale, react()],
   build: {
     outDir: "../src/minion_xray/static",
     emptyOutDir: true,

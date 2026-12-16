@@ -26,10 +26,10 @@ interface WorkbenchPaneProps {
 }
 
 const EXAMPLE_TASKS: string[] = [
-  "梳理当前仓库结构，指出最值得优先处理的 3 个问题",
-  "阅读 README 并总结这个项目的核心能力与启动方式",
-  "运行测试，定位失败用例并尝试修复",
-  "检查依赖配置，给出简短的健康度评估",
+  "Map this repository and call out the top 3 issues to fix first",
+  "Read the README and summarize the project's core capabilities and setup",
+  "Run the tests, find the failing case, and try to fix it",
+  "Check the dependency config and give a brief health assessment",
 ];
 
 export function WorkbenchPane({
@@ -93,26 +93,26 @@ export function WorkbenchPane({
   };
 
   return (
-    <section className="pane pane-workbench" aria-label="OpenMinion 工作台">
+    <section className="pane pane-workbench" aria-label="OpenMinion Workbench">
       <header className="pane-head">
         <div className="pane-title-group">
           <span className="pane-icon pane-icon-workbench">
             <Terminal size={18} />
           </span>
           <div>
-            <h2 className="pane-title">OpenMinion 工作台</h2>
-            <p className="pane-subtitle">直接驱动 Agent 执行任务 · X-Ray 实时透视每一轮调用</p>
+            <h2 className="pane-title">OpenMinion Workbench</h2>
+            <p className="pane-subtitle">Drive the agent directly · X-Ray profiles every call live</p>
           </div>
         </div>
-        <div className="session-meta" aria-label="会话标识">
-          <span className="meta-pill" title={workbench.sessionId ?? "尚未建立会话"}>
+        <div className="session-meta" aria-label="Session identifiers">
+          <span className="meta-pill" title={workbench.sessionId ?? "No session yet"}>
             <KeyRound size={12} />
             session: <code>{workbench.sessionId ? truncate(workbench.sessionId, 14) : "—"}</code>
           </span>
-          <span className="meta-pill" title={workbench.threadId ?? "尚未建立线程"}>
+          <span className="meta-pill" title={workbench.threadId ?? "No thread yet"}>
             thread: <code>{workbench.threadId ? truncate(workbench.threadId, 14) : "—"}</code>
           </span>
-          {workbench.sessionId ? <span className="resume-chip">续聊 · resume</span> : null}
+          {workbench.sessionId ? <span className="resume-chip">resume</span> : null}
         </div>
       </header>
 
@@ -121,9 +121,9 @@ export function WorkbenchPane({
           <Info size={14} />
           <span>
             {runId
-              ? `当前 Run：${runTitle ?? runId}（${truncate(runId, 22)}）`
-              : "当前未绑定 Run：发送首个任务后将自动创建新的 Trace Run。"}
-            {permissionMode ? ` · 权限模式：${PERMISSION_LABELS[permissionMode]}` : ""}
+              ? `Current run: ${runTitle ?? runId} (${truncate(runId, 22)})`
+              : "No run bound yet: sending the first task creates a new trace run automatically."}
+            {permissionMode ? ` · Permission mode: ${PERMISSION_LABELS[permissionMode]}` : ""}
           </span>
         </div>
 
@@ -132,10 +132,10 @@ export function WorkbenchPane({
             <div className="chat-empty-art">
               <Sparkles size={26} />
             </div>
-            <h3>向 OpenMinion 下达第一个任务</h3>
+            <h3>Give OpenMinion its first task</h3>
             <p>
-              你的消息会交给 OpenMinion Agent 真实执行；右侧 X-Ray 将同步展示每一轮 Prompt
-              构成、缓存命中与健康病灶。
+              Your message goes to the real OpenMinion agent; X-Ray on the right streams the prompt
+              breakdown, cache hits, and health findings for every call.
             </p>
           </div>
         ) : null}
@@ -151,7 +151,7 @@ export function WorkbenchPane({
             <div className="msg-bubble">
               <div className="msg-meta">
                 <span className="msg-author">
-                  {message.role === "user" ? "你" : "OpenMinion"}
+                  {message.role === "user" ? "You" : "OpenMinion"}
                 </span>
                 <span className="msg-time num">{formatClock(message.ts)}</span>
               </div>
@@ -173,7 +173,7 @@ export function WorkbenchPane({
             <div className="stream-head">
               <Loader2 size={15} className="spin" />
               <span className="stream-title">
-                {workbench.sending ? "正在提交任务…" : "OpenMinion 正在执行…"}
+                {workbench.sending ? "Submitting task..." : "OpenMinion is running..."}
               </span>
               {workbench.activeTurnId ? (
                 <span className="turn-chip num" title={workbench.activeTurnId}>
@@ -208,7 +208,7 @@ export function WorkbenchPane({
 
       <footer className="composer">
         <div className="example-row">
-          <span className="example-label">快捷示例</span>
+          <span className="example-label">Quick Examples</span>
           {EXAMPLE_TASKS.map((task) => (
             <button
               key={task}
@@ -229,19 +229,19 @@ export function WorkbenchPane({
             className="composer-input"
             value={input}
             rows={3}
-            placeholder="描述要交给 OpenMinion 的任务…（Ctrl+Enter 发送）"
+            placeholder="Describe the task for OpenMinion... (Ctrl+Enter to send)"
             onChange={(event) => setInput(event.target.value)}
             onKeyDown={handleKeyDown}
-            aria-label="工作台任务输入"
+            aria-label="Workbench task input"
           />
           <div className="composer-actions">
             <span className="composer-hint">
-              <kbd>Ctrl</kbd> + <kbd>Enter</kbd> 发送
+              <kbd>Ctrl</kbd> + <kbd>Enter</kbd> to send
             </span>
             {canCancel ? (
               <button type="button" className="btn btn-danger-outline" onClick={onCancel}>
                 <Square size={13} fill="currentColor" />
-                停止
+                Stop
               </button>
             ) : null}
             <button
@@ -251,7 +251,7 @@ export function WorkbenchPane({
               onClick={submit}
             >
               {busy ? <Loader2 size={15} className="spin" /> : <Send size={15} />}
-              {workbench.sending ? "提交中…" : "发送"}
+              {workbench.sending ? "Submitting..." : "Send"}
             </button>
           </div>
         </div>

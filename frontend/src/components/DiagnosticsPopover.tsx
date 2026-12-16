@@ -113,7 +113,7 @@ export function DiagnosticsPopover({ onClose }: DiagnosticsPopoverProps) {
         className="popover-panel diagnostics-popover"
         role="dialog"
         aria-modal="false"
-        aria-label="OpenMinion 运行时诊断"
+        aria-label="OpenMinion runtime diagnostics"
       >
         <header className="popover-head">
           <div className="popover-title-group">
@@ -121,8 +121,8 @@ export function DiagnosticsPopover({ onClose }: DiagnosticsPopoverProps) {
               <Stethoscope size={16} />
             </span>
             <div>
-              <h3 className="popover-title">运行时诊断</h3>
-              <p className="popover-subtitle">GET /api/openminion/diagnostics · 只读</p>
+              <h3 className="popover-title">Runtime Diagnostics</h3>
+              <p className="popover-subtitle">GET /api/openminion/diagnostics · read-only</p>
             </div>
           </div>
           <div className="popover-head-actions">
@@ -131,12 +131,12 @@ export function DiagnosticsPopover({ onClose }: DiagnosticsPopoverProps) {
               className="icon-btn"
               onClick={() => setTick((value) => value + 1)}
               disabled={loading}
-              aria-label="刷新运行时诊断"
-              title="刷新"
+              aria-label="Refresh runtime diagnostics"
+              title="Refresh"
             >
               <RefreshCw size={15} className={loading ? "spin" : ""} />
             </button>
-            <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭运行时诊断">
+            <button type="button" className="icon-btn" onClick={onClose} aria-label="Close runtime diagnostics">
               <X size={16} />
             </button>
           </div>
@@ -146,14 +146,14 @@ export function DiagnosticsPopover({ onClose }: DiagnosticsPopoverProps) {
           {loading && !data ? (
             <div className="popover-state">
               <Loader2 size={16} className="spin" />
-              <span>正在读取 OpenMinion 运行时诊断…</span>
+              <span>Loading OpenMinion runtime diagnostics...</span>
             </div>
           ) : null}
 
           {error ? (
             <div className="inline-alert inline-alert-error" role="alert">
               <AlertCircle size={15} />
-              <span>读取失败：{error}</span>
+              <span>Failed to load: {error}</span>
             </div>
           ) : null}
 
@@ -161,27 +161,27 @@ export function DiagnosticsPopover({ onClose }: DiagnosticsPopoverProps) {
             <>
               {runtime !== undefined ? (
                 <section className="diag-section">
-                  <h4 className="diag-section-title">运行时姿态 · runtime_posture</h4>
+                  <h4 className="diag-section-title">Runtime Posture · runtime_posture</h4>
                   <div className="diag-value">{renderValue(runtime)}</div>
                 </section>
               ) : null}
               {inventory !== undefined ? (
                 <section className="diag-section">
                   <h4 className="diag-section-title">
-                    工具清单 · tool_inventory_report
+                    Tool Inventory · tool_inventory_report
                   </h4>
                   <div className="diag-value">{renderValue(inventory)}</div>
                 </section>
               ) : null}
               {extraEntries.length > 0 ? (
                 <section className="diag-section">
-                  <h4 className="diag-section-title">其他诊断字段</h4>
+                  <h4 className="diag-section-title">Other Diagnostic Fields</h4>
                   <div className="diag-value">{renderValue(Object.fromEntries(extraEntries))}</div>
                 </section>
               ) : null}
               {isEmpty ? (
                 <div className="popover-state">
-                  <span>诊断接口返回为空，OpenMinion 运行时尚未提供诊断信息。</span>
+                  <span>Diagnostics returned no data; OpenMinion runtime has not published diagnostics yet.</span>
                 </div>
               ) : null}
             </>

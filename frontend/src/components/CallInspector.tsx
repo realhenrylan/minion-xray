@@ -33,49 +33,49 @@ export function CallInspector({ call, onOpenDiff }: CallInspectorProps) {
           className={`usage-badge ${usageIsProvider ? "usage-provider" : "usage-estimated"}`}
           title={
             usageIsProvider
-              ? "Token 用量由模型服务商 usage 字段直接回传"
-              : "服务商未返回 usage，由 X-Ray 根据上下文分段估算"
+              ? "Token usage reported directly by the provider usage field"
+              : "Provider omitted usage; estimated by X-Ray from context segments"
           }
         >
-          {usageIsProvider ? "usage · provider 实测" : "usage · estimated 估算"}
+          {usageIsProvider ? "usage · provider" : "usage · estimated"}
         </span>
       </div>
 
       <div className="metric-strip">
         <div className="metric-cell">
-          <span className="metric-label">延迟</span>
+          <span className="metric-label">Latency</span>
           <span className="metric-value">{formatMs(call.latency_ms)}</span>
         </div>
         <div className="metric-cell">
-          <span className="metric-label">TTFT 首字</span>
+          <span className="metric-label">TTFT</span>
           <span className="metric-value">{formatMs(call.ttft_ms)}</span>
         </div>
         <div className="metric-cell">
-          <span className="metric-label">输入 Token</span>
+          <span className="metric-label">Input Tokens</span>
           <span className="metric-value">{formatTokens(call.input_tokens)}</span>
         </div>
         <div className="metric-cell">
-          <span className="metric-label">输出 Token</span>
+          <span className="metric-label">Output Tokens</span>
           <span className="metric-value">{formatTokens(call.output_tokens)}</span>
         </div>
         <div className="metric-cell">
-          <span className="metric-label">缓存命中</span>
+          <span className="metric-label">Cache Hit</span>
           <span className="metric-value">{formatPercent(call.cache_hit_ratio, 0)}</span>
         </div>
         <div className="metric-cell">
-          <span className="metric-label">估算花费</span>
+          <span className="metric-label">Est. Cost</span>
           <span className="metric-value">{formatUsd(call.estimated_cost_usd)}</span>
         </div>
       </div>
 
       <div className="section-subhead">
-        <span>上下文分段占比</span>
+        <span>Context Segment Share</span>
         <span className="section-subtle">
-          共 {formatTokens(call.input_tokens)} 输入 Token · {call.segments.length} 个分段
+          {formatTokens(call.input_tokens)} input tokens · {call.segments.length} segments
         </span>
       </div>
 
-      <div className="segment-bar" role="img" aria-label="本轮上下文分段占比条">
+      <div className="segment-bar" role="img" aria-label="Context segment share bar for this call">
         {call.segments.map((segment, index) => {
           const width = Math.max(0, Math.min(100, segment.share_ratio * 100));
           if (width <= 0) {
@@ -86,9 +86,9 @@ export function CallInspector({ call, onOpenDiff }: CallInspectorProps) {
               key={`${segment.kind}-${index}`}
               className={`segment-bar-part seg-bg-${segment.kind}`}
               style={{ width: `${width}%` }}
-              title={`${SEGMENT_LABELS[segment.kind]} · ${segment.label}：${formatTokens(
+              title={`${SEGMENT_LABELS[segment.kind]} · ${segment.label}: ${formatTokens(
                 segment.estimated_tokens,
-              )} Token（${formatPercent(segment.share_ratio, 1)}）`}
+              )} tokens (${formatPercent(segment.share_ratio, 1)})`}
             />
           );
         })}
@@ -104,19 +104,19 @@ export function CallInspector({ call, onOpenDiff }: CallInspectorProps) {
                 <span className="segment-label">{segment.label}</span>
               </span>
               <span className="segment-row-metrics num">
-                {formatTokens(segment.estimated_tokens)} Token · {formatPercent(segment.share_ratio, 1)}
+                {formatTokens(segment.estimated_tokens)} tokens · {formatPercent(segment.share_ratio, 1)}
               </span>
             </div>
             <div className="segment-preview" title={segment.preview}>
-              {segment.preview.length > 0 ? segment.preview : "（无预览内容）"}
+              {segment.preview.length > 0 ? segment.preview : "(no preview)"}
             </div>
           </div>
         ))}
       </div>
 
       <div className="section-subhead">
-        <span>工具调用</span>
-        <span className="section-subtle">{call.tool_calls.length} 次</span>
+        <span>Tool Calls</span>
+        <span className="section-subtle">{call.tool_calls.length} calls</span>
       </div>
       {call.tool_calls.length > 0 ? (
         <div className="tool-chip-row">
@@ -128,7 +128,7 @@ export function CallInspector({ call, onOpenDiff }: CallInspectorProps) {
           ))}
         </div>
       ) : (
-        <div className="muted-line">本轮未调用工具</div>
+        <div className="muted-line">No tool calls in this call</div>
       )}
 
       <div className="call-inspector-foot">
@@ -139,10 +139,10 @@ export function CallInspector({ call, onOpenDiff }: CallInspectorProps) {
             onClick={() => onOpenDiff(call.call_index)}
           >
             <GitCompareArrows size={15} />
-            查看缓存分叉 Diff（浪费约 {formatTokens(call.cache_diff.estimated_wasted_tokens)} Token）
+            View Cache Bust Diff (~{formatTokens(call.cache_diff.estimated_wasted_tokens)} tokens wasted)
           </button>
         ) : (
-          <span className="muted-line">本轮未检测到缓存前缀分叉</span>
+          <span className="muted-line">No cache prefix divergence detected in this call</span>
         )}
       </div>
     </div>

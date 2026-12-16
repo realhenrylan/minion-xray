@@ -3,10 +3,10 @@ import type { TraceRunDetail } from "../types/api";
 import { formatPercent, formatTokens, formatUsd, healthTone } from "../lib/format";
 
 const DIAGNOSIS_LABELS: Record<TraceRunDetail["diagnosis_status"], string> = {
-  none: "未诊断",
-  running: "诊断中",
-  completed: "已诊断",
-  failed: "诊断失败",
+  none: "Not diagnosed",
+  running: "Diagnosing",
+  completed: "Diagnosed",
+  failed: "Diagnosis failed",
 };
 
 interface XRayKpisProps {
@@ -22,39 +22,39 @@ export function XRayKpis({ run }: XRayKpisProps) {
     <div className="kpi-grid">
       <article className="kpi-card">
         <div className="kpi-head">
-          <span className="kpi-label">总 Token（输入 / 输出）</span>
+          <span className="kpi-label">Total Tokens (Input / Output)</span>
           <span className="kpi-icon kpi-icon-accent">
             <ArrowDownUp size={15} />
           </span>
         </div>
         <div className="kpi-value num">{formatTokens(totalTokens)}</div>
         <div className="kpi-sub num">
-          入 {formatTokens(run.input_tokens)} · 出 {formatTokens(run.output_tokens)}
+          In {formatTokens(run.input_tokens)} · Out {formatTokens(run.output_tokens)}
         </div>
       </article>
       <article className="kpi-card">
         <div className="kpi-head">
-          <span className="kpi-label">Prompt Cache 命中率</span>
+          <span className="kpi-label">Prompt Cache Hit Rate</span>
           <span className="kpi-icon kpi-icon-success">
             <Database size={15} />
           </span>
         </div>
         <div className="kpi-value num">{formatPercent(run.cache_hit_ratio, 1)}</div>
-        <div className="kpi-sub num">已省下 {formatTokens(run.cached_input_tokens)} Token</div>
+        <div className="kpi-sub num">Saved {formatTokens(run.cached_input_tokens)} tokens</div>
       </article>
       <article className="kpi-card">
         <div className="kpi-head">
-          <span className="kpi-label">估算花费（USD）</span>
+          <span className="kpi-label">Estimated Cost (USD)</span>
           <span className="kpi-icon kpi-icon-warn">
             <DollarSign size={15} />
           </span>
         </div>
         <div className="kpi-value num">{formatUsd(run.total_estimated_cost_usd)}</div>
-        <div className="kpi-sub">按模型定价与 Token 用量估算</div>
+        <div className="kpi-sub">Estimated from model pricing and token usage</div>
       </article>
       <article className={`kpi-card kpi-health tone-${healthClass}`}>
         <div className="kpi-head">
-          <span className="kpi-label">健康评分 / 病灶数</span>
+          <span className="kpi-label">Health Score / Findings</span>
           <span className="kpi-icon kpi-icon-health">
             <HeartPulse size={15} />
           </span>
@@ -64,7 +64,7 @@ export function XRayKpis({ run }: XRayKpisProps) {
           <span className="kpi-unit">/ 100</span>
         </div>
         <div className="kpi-sub num">
-          病灶 {run.finding_count} 个 · {DIAGNOSIS_LABELS[run.diagnosis_status]}
+          {run.finding_count} findings · {DIAGNOSIS_LABELS[run.diagnosis_status]}
         </div>
       </article>
     </div>

@@ -48,7 +48,7 @@ function extractErrorMessage(body: unknown, fallback: string): string {
   if (typeof body === "string") {
     const trimmed = body.trim();
     if (trimmed.length > 0) {
-      return trimmed.length > 400 ? `${trimmed.slice(0, 399)}…` : trimmed;
+      return trimmed.length > 400 ? `${trimmed.slice(0, 397)}...` : trimmed;
     }
     return fallback;
   }
@@ -60,7 +60,7 @@ function extractErrorMessage(body: unknown, fallback: string): string {
     if (Array.isArray(detail)) {
       const parts = detail.map(formatDetailItem).filter((part) => part.length > 0);
       if (parts.length > 0) {
-        return parts.join("；");
+        return parts.join("; ");
       }
     }
     if (isRecord(detail)) {
@@ -93,7 +93,7 @@ async function request(path: string, init?: RequestInit): Promise<unknown> {
     response = await fetch(path, { ...init, headers });
   } catch (error: unknown) {
     const reason = error instanceof Error ? error.message : String(error);
-    throw new ApiError(`无法连接 Minion X-Ray 服务：${reason}`, 0);
+    throw new ApiError(`Unable to reach Minion X-Ray service: ${reason}`, 0);
   }
 
   let raw = "";
@@ -115,8 +115,8 @@ async function request(path: string, init?: RequestInit): Promise<unknown> {
   if (!response.ok) {
     const fallback =
       response.status === 0
-        ? "请求失败：网络不可用"
-        : `请求失败（HTTP ${response.status} ${response.statusText}）`.trim();
+        ? "Request failed: network unavailable"
+        : `Request failed (HTTP ${response.status} ${response.statusText})`.trim();
     throw new ApiError(extractErrorMessage(parsed, fallback), response.status);
   }
 
@@ -149,7 +149,7 @@ export async function createRun(payload: CreateRunRequest): Promise<CreateRunRes
     body: JSON.stringify(payload),
   });
   if (!isCreateRunResponse(data)) {
-    throw new ApiError("创建 Run 的响应格式无效", 200);
+    throw new ApiError("Invalid create-run response format", 200);
   }
   return data;
 }

@@ -40,16 +40,16 @@ function buildTooltip(calls: LLMCallRecord[], dataIndex: number): string {
   const largest = largestSegment(call.segments);
   const tools = collectToolLabels(call.segments, call.tool_calls);
   const largestText = largest
-    ? `${SEGMENT_LABELS[largest.kind]} · ${escapeHtml(largest.label)}（${formatTokens(largest.estimated_tokens)} Token）`
+    ? `${SEGMENT_LABELS[largest.kind]} · ${escapeHtml(largest.label)} (${formatTokens(largest.estimated_tokens)} tokens)`
     : "—";
-  const toolsText = tools.length > 0 ? escapeHtml(tools.join("、")) : "无";
+  const toolsText = tools.length > 0 ? escapeHtml(tools.join(", ")) : "None";
   return [
     `<div class="xray-tip">`,
-    `<div class="xray-tip-title">第 ${call.call_index} 轮 · 输入 ${formatTokens(call.input_tokens)} Token</div>`,
+    `<div class="xray-tip-title">Call #${call.call_index} · ${formatTokens(call.input_tokens)} input tokens</div>`,
     rows,
     `<div class="xray-tip-divider"></div>`,
-    `<div class="xray-tip-note">最大分段：${largestText}</div>`,
-    `<div class="xray-tip-note">工具标签：${toolsText}</div>`,
+    `<div class="xray-tip-note">Largest segment: ${largestText}</div>`,
+    `<div class="xray-tip-note">Tool labels: ${toolsText}</div>`,
     `</div>`,
   ].join("");
 }
@@ -129,7 +129,7 @@ export function ContextChart({ calls, theme, onSelectCall }: ContextChartProps) 
         ref={containerRef}
         className="chart-box chart-box-context"
         role="img"
-        aria-label="按轮次展示上下文分段的堆叠柱状图"
+        aria-label="Stacked bar chart of context segments by call"
       />
     </div>
   );
