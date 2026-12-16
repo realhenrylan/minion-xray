@@ -15,6 +15,9 @@ import {
 } from "lucide-react";
 import type {
   HealthResponse,
+  PresetProfileView,
+  ProviderPresetId,
+  ProviderPresetInfo,
   ProviderSettingsView,
   TraceRunSummary,
 } from "../types/api";
@@ -26,6 +29,8 @@ import { DiagnosticsPopover } from "./DiagnosticsPopover";
 interface TopBarProps {
   health: HealthResponse | null;
   settings: ProviderSettingsView | null;
+  presets: ProviderPresetInfo[];
+  presetProfiles: Partial<Record<ProviderPresetId, PresetProfileView>>;
   runs: TraceRunSummary[];
   selectedRunId: string | null;
   theme: Theme;
@@ -50,6 +55,8 @@ const WS_LABELS: Record<WSConnectionStatus, string> = {
 export function TopBar({
   health,
   settings,
+  presets,
+  presetProfiles,
   runs,
   selectedRunId,
   theme,
@@ -68,6 +75,13 @@ export function TopBar({
   const selectedExists = runs.some((run) => run.run_id === selectedRunId);
   const modelMissing =
     settings !== null && !settings.has_api_key && settings.preset !== "ollama";
+  const customLabel = presetProfiles.custom?.custom_label.trim() ?? "";
+  const presetLabel =
+    settings === null
+      ? "Unconfigured"
+      : settings.preset === "custom"
+        ? customLabel || "Custom"
+        : (presets.find((item) => item.preset === settings.preset)?.label ?? settings.preset);
 
   return (
     <header className="topbar">
@@ -142,7 +156,9 @@ export function TopBar({
             title={modelMissing ? "No API key configured; open Settings to finish setup" : "Current model configuration"}
           >
             <Cpu size={13} />
-            <span className="capsule-preset">{settings?.preset ?? "Unconfigured"}</span>
+            <span className="capsule-preset" title={presetLabel}>
+              {presetLabel}
+            </span>
             <span className="capsule-divider" aria-hidden="true" />
             <span className="capsule-value">{settings?.model ?? "—"}</span>
             {modelMissing ? <span className="capsule-dot" aria-hidden="true" /> : null}

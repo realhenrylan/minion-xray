@@ -42,14 +42,24 @@ def test_health_returns_versions_and_port(client: TestClient) -> None:
     assert body["openminion_version"] and body["proxy_port"] == 9123
 
 
-def test_settings_masking_and_registry_sync(client: TestClient, tmp_path: Path) -> None:
+def test_settings_masking_and_registry_sync(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for env_name in ("CUSTOM_API_KEY", "OPENCODE_API_KEY", "DEEPSEEK_API_KEY"):
+        monkeypatch.delenv(env_name, raising=False)
     initial = client.get("/api/settings")
     assert initial.status_code == 200
-    assert "api_key" not in initial.json()["settings"] and len(initial.json()["presets"]) == 8
+    initial_body = initial.json()
+    assert "api_key" not in initial_body["settings"] and len(initial_body["presets"]) == 8
+    preset_ids = {item["preset"] for item in initial_body["presets"]}
+    assert "opencode_go" in preset_ids and "openrouter" not in preset_ids
+    assert set(initial_body["preset_profiles"]) == preset_ids
+    assert "openrouter" not in initial_body["preset_profiles"]
     payload = {
         "preset": "custom",
         "model": "gpt-xray-test",
         "upstream_base_url": "http://127.0.0.1:9999/v1",
+        "custom_label": "My Gateway",
         "api_key": "sk-super-secret-9876",
         "workspace_dir": str(tmp_path / "ws"),
         "permission_mode": "ask",
@@ -59,8 +69,84 @@ def test_settings_masking_and_registry_sync(client: TestClient, tmp_path: Path) 
     body = saved.json()
     assert body["settings"]["api_key_masked"].endswith("9876")
     assert "sk-super-secret-9876" not in saved.text and body["settings"]["has_api_key"] is True
+    assert "custom_label" not in body["settings"]
+    custom_profile = body["preset_profiles"]["custom"]
+    assert custom_profile == {
+        "preset": "custom",
+        "model": "gpt-xray-test",
+        "upstream_base_url": "http://127.0.0.1:9999/v1",
+        "custom_label": "My Gateway",
+        "api_key_masked": body["settings"]["api_key_masked"],
+        "has_api_key": True,
+    }
     services = client.app.state.services  # type: ignore[attr-defined]
     assert services.registry.get_upstream("custom") == "http://127.0.0.1:9999/v1"
+    switched = client.put(
+        "/api/settings",
+        json={
+            "preset": "opencode_go",
+            "model": "deepseek-v4.1-flash",
+            "upstream_base_url": "https://opencode.ai/inference/go/openai/v1",
+            "api_key": "",
+            "workspace_dir": str(tmp_path / "ws"),
+            "permission_mode": "ask",
+        },
+    )
+    assert switched.status_code == 200
+    switched_body = switched.json()
+    assert switched_body["settings"]["preset"] == "opencode_go"
+    preserved = switched_body["preset_profiles"]["custom"]
+    assert preserved["model"] == "gpt-xray-test"
+    assert preserved["upstream_base_url"] == "http://127.0.0.1:9999/v1"
+    assert preserved["custom_label"] == "My Gateway"
+    assert preserved["has_api_key"] is True and preserved["api_key_masked"].endswith("9876")
+    assert switched_body["preset_profiles"]["opencode_go"]["has_api_key"] is False
+    assert services.registry.get_upstream("custom") == "http://127.0.0.1:9999/v1"
+    assert (
+        services.registry.get_upstream("opencode_go")
+        == "https://opencode.ai/inference/go/openai/v1"
+    )
+    refreshed = client.get("/api/settings").json()
+    assert refreshed["preset_profiles"]["custom"]["model"] == "gpt-xray-test"
+    assert "sk-super-secret-9876" not in json.dumps(refreshed)
+
+
+def test_startup_registers_all_saved_upstreams(tmp_path: Path) -> None:
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    settings = {
+        "preset": "deepseek",
+        "model": "deepseek-chat",
+        "upstream_base_url": "https://api.deepseek.com/v1",
+        "workspace_dir": str(tmp_path / "ws"),
+        "permission_mode": "ask",
+        "preset_configs": {
+            "deepseek": {
+                "model": "deepseek-chat",
+                "upstream_base_url": "https://api.deepseek.com/v1",
+                "custom_label": "",
+            },
+            "custom": {
+                "model": "saved-model",
+                "upstream_base_url": "http://127.0.0.1:9999/v1",
+                "custom_label": "Saved",
+            },
+        },
+    }
+    (data_dir / "settings.json").write_text(json.dumps(settings), encoding="utf-8")
+    app = create_app(
+        data_dir=data_dir,
+        db_path=data_dir / "minion_xray.db",
+        workspace_dir=tmp_path / "ws",
+        proxy_port=9124,
+        provider_override="echo",
+    )
+    with TestClient(app) as test_client:
+        services = test_client.app.state.services  # type: ignore[attr-defined]
+        assert services.registry.get_upstream("custom") == "http://127.0.0.1:9999/v1"
+        body = test_client.get("/api/settings").json()
+        assert body["preset_profiles"]["custom"]["model"] == "saved-model"
+        assert body["preset_profiles"]["custom"]["custom_label"] == "Saved"
 
 
 def test_demo_load_and_runs_crud(client: TestClient) -> None:

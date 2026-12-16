@@ -9,6 +9,7 @@ import uuid
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import urlparse
 
 import httpx
 from fastapi import APIRouter, Request
@@ -76,8 +77,20 @@ def _join_upstream_url(base_url: str, upstream_path: str, query: str) -> str:
         path = path[3:]
     elif base.endswith("/v1") and path == "v1":
         path = ""
+    if path and (
+        base.endswith(f"/{path}") or (path.startswith("v1/") and base.endswith(f"/{path[3:]}"))
+    ):
+        path = ""
     url = f"{base}/{path}" if path else base
     return f"{url}?{query}" if query else url
+
+
+def _is_opencode_ai_upstream(route_id: str, upstream_base: str) -> bool:
+    if route_id == "opencode_go":
+        return True
+    target = upstream_base if "://" in upstream_base else f"https://{upstream_base}"
+    host = (urlparse(target).hostname or "").lower()
+    return host == "opencode.ai" or host.endswith(".opencode.ai")
 
 
 def _filter_headers(headers: httpx.Headers, drop: set[str]) -> dict[str, str]:
@@ -293,6 +306,11 @@ async def _forward_request(
     ctx = _create_call_context(runtime, request, path_run_id, body_dict, protocol, started)
     url = _join_upstream_url(upstream_base, upstream_path, request.url.query)
     headers = _build_upstream_headers(request)
+    if _is_opencode_ai_upstream(route_id, upstream_base) and not any(
+        key.lower() == "x-opencode-session" for key in headers
+    ):
+        session_tag = ctx.run_id if ctx is not None else (path_run_id or "minion_xray")
+        headers["x-opencode-session"] = f"ses_{session_tag}"
     send_content, injected = _prepare_body(
         raw_body, body_dict, protocol, runtime.registry, upstream_base
     )

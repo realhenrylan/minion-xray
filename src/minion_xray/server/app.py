@@ -100,8 +100,8 @@ def _build_services(
     settings_store = SettingsStore(data_path, default_workspace=workspace_path)
     config_bridge = ManagedConfigBridge(data_path, proxy_port)
     registry = ProxyRouteRegistry.from_presets()
-    saved = settings_store.get_settings()
-    registry.register(saved.preset, saved.upstream_base_url)
+    for preset_id, upstream_url in settings_store.get_all_upstreams().items():
+        registry.register(preset_id, upstream_url)
     hub = WSHub()
     approval_hub = ApprovalHub(emit_event=hub.publish_sync)
     workbench = WorkbenchRunner(
@@ -152,13 +152,19 @@ def _register_meta_routes(router: APIRouter, services: AppServices) -> None:
         return SettingsResponse(
             settings=services.settings_store.get_view(),
             presets=list(PROVIDER_PRESETS.values()),
+            preset_profiles=services.settings_store.get_preset_profiles(),
         )
 
     @router.put("/api/settings", response_model=SettingsResponse)
     def put_settings(payload: ProviderSettings) -> SettingsResponse:
         view = services.settings_store.save_settings(payload)
-        services.registry.register(payload.preset, payload.upstream_base_url)
-        return SettingsResponse(settings=view, presets=list(PROVIDER_PRESETS.values()))
+        for preset_id, upstream_url in services.settings_store.get_all_upstreams().items():
+            services.registry.register(preset_id, upstream_url)
+        return SettingsResponse(
+            settings=view,
+            presets=list(PROVIDER_PRESETS.values()),
+            preset_profiles=services.settings_store.get_preset_profiles(),
+        )
 
     @router.get("/api/openminion/diagnostics")
     async def diagnostics() -> dict[str, object]:

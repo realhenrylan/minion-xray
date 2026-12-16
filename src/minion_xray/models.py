@@ -10,10 +10,10 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator
 
 ProviderPresetId = Literal[
-    "deepseek", "openai", "anthropic", "openrouter", "groq", "ollama", "cortensor", "custom"
+    "deepseek", "openai", "anthropic", "opencode_go", "groq", "ollama", "cortensor", "custom"
 ]
 ProtocolKind = Literal["openai_chat", "openai_responses", "anthropic_messages", "unknown"]
 SegmentKind = Literal[
@@ -26,8 +26,6 @@ ApprovalDecision = Literal["allow_once", "deny"]
 
 
 class WSEventType(StrEnum):
-    """WebSocket event types pushed on ``/ws/events``."""
-
     PROXY_CALL_STARTED = "proxy.call_started"
     PROXY_CALL_COMPLETED = "proxy.call_completed"
     ANALYZER_FINDINGS_UPDATED = "analyzer.findings_updated"
@@ -40,8 +38,6 @@ class WSEventType(StrEnum):
 
 
 class ProviderPresetInfo(BaseModel):
-    """Built-in provider preset metadata."""
-
     model_config = ConfigDict(frozen=True)
 
     preset: ProviderPresetId
@@ -77,13 +73,13 @@ PROVIDER_PRESETS: dict[ProviderPresetId, ProviderPresetInfo] = {
         openminion_provider="anthropic",
         api_key_env="ANTHROPIC_API_KEY",
     ),
-    "openrouter": ProviderPresetInfo(
-        preset="openrouter",
-        label="OpenRouter",
-        upstream_base_url="https://openrouter.ai/api/v1",
-        default_model="openai/gpt-4.1-mini",
-        openminion_provider="openrouter",
-        api_key_env="OPENROUTER_API_KEY",
+    "opencode_go": ProviderPresetInfo(
+        preset="opencode_go",
+        label="OpenCode Go",
+        upstream_base_url="https://opencode.ai/inference/go/openai/v1",
+        default_model="deepseek-v4.1-flash",
+        openminion_provider="openai",
+        api_key_env="OPENCODE_API_KEY",
     ),
     "groq": ProviderPresetInfo(
         preset="groq",
@@ -122,8 +118,6 @@ PROVIDER_PRESETS: dict[ProviderPresetId, ProviderPresetInfo] = {
 
 @dataclass(frozen=True, slots=True)
 class ModelPricing:
-    """Reference USD pricing per 1M tokens for one model."""
-
     input_per_1m_usd: float
     output_per_1m_usd: float
     cached_input_per_1m_usd: float
@@ -136,7 +130,12 @@ MODEL_PRICING_PER_1M: dict[str, ModelPricing] = {
     "gpt-4.1": ModelPricing(2.00, 8.00, 0.50),
     "gpt-4o-mini": ModelPricing(0.15, 0.60, 0.075),
     "claude-sonnet-5": ModelPricing(3.00, 15.00, 0.30),
-    "openai/gpt-4.1-mini": ModelPricing(0.40, 1.60, 0.10),
+    "deepseek-v4.1-flash": ModelPricing(0.15, 0.60, 0.003),
+    "deepseek-v4-pro": ModelPricing(0.66, 1.98, 0.022),
+    "glm-5.3": ModelPricing(1.40, 4.40, 0.26),
+    "glm-5.3-flash": ModelPricing(0.15, 0.50, 0.03),
+    "kimi-k3": ModelPricing(3.00, 15.00, 0.30),
+    "kimi-k3.1-pro": ModelPricing(2.00, 10.00, 0.20),
     "llama-3.3-70b-versatile": ModelPricing(0.59, 0.79, 0.0),
     "llama3.1": ModelPricing(0.0, 0.0, 0.0),
     "gpt-oss-20b": ModelPricing(0.0, 0.0, 0.0),
@@ -144,19 +143,30 @@ MODEL_PRICING_PER_1M: dict[str, ModelPricing] = {
 
 
 class ProviderSettings(BaseModel):
-    """Writable provider settings sent by the settings dialog."""
-
     preset: ProviderPresetId
     model: str = Field(min_length=1)
     upstream_base_url: str = Field(min_length=1)
     api_key: str = ""
+    custom_label: str = Field(default="", max_length=64)
     workspace_dir: str = Field(min_length=1)
     permission_mode: PermissionMode = "ask"
 
+    @field_validator("model", "upstream_base_url", "workspace_dir", "custom_label", mode="before")
+    @classmethod
+    def _clean_text(cls, value: object, info: ValidationInfo) -> object:
+        if not isinstance(value, str):
+            return value
+        cleaned = value.strip()
+        if info.field_name != "custom_label" and not cleaned:
+            raise ValueError(f"{info.field_name} must not be blank")
+        if info.field_name == "upstream_base_url" and not cleaned.lower().startswith(
+            ("http://", "https://")
+        ):
+            raise ValueError("upstream_base_url must start with http:// or https://")
+        return cleaned
+
 
 class ProviderSettingsView(BaseModel):
-    """Redacted provider settings returned by ``GET /api/settings``."""
-
     model_config = ConfigDict(extra="forbid")
 
     preset: ProviderPresetId
@@ -168,9 +178,18 @@ class ProviderSettingsView(BaseModel):
     permission_mode: PermissionMode = "ask"
 
 
-class ContextSegment(BaseModel):
-    """One section of a single LLM request context."""
+class PresetProfileView(BaseModel):
+    model_config = ConfigDict(extra="forbid")
 
+    preset: ProviderPresetId
+    model: str
+    upstream_base_url: str
+    custom_label: str = ""
+    api_key_masked: str = ""
+    has_api_key: bool = False
+
+
+class ContextSegment(BaseModel):
     kind: SegmentKind
     label: str
     chars: int = Field(ge=0)
@@ -181,8 +200,6 @@ class ContextSegment(BaseModel):
 
 
 class CacheBustDiff(BaseModel):
-    """Cache-bust divergence between two consecutive LLM calls."""
-
     call_index: int = Field(ge=1)
     prev_call_index: int = Field(ge=1)
     prev_cache_hit_ratio: float = Field(ge=0.0, le=1.0)
@@ -195,8 +212,6 @@ class CacheBustDiff(BaseModel):
 
 
 class LLMCallRecord(BaseModel):
-    """One captured upstream LLM call."""
-
     call_id: str
     run_id: str
     call_index: int = Field(ge=1)
@@ -218,8 +233,6 @@ class LLMCallRecord(BaseModel):
 
 
 class HealthFinding(BaseModel):
-    """A health issue detected by the analyzer."""
-
     finding_id: str
     run_id: str
     code: FindingCode
@@ -232,8 +245,6 @@ class HealthFinding(BaseModel):
 
 
 class DiagnosisCause(BaseModel):
-    """One root cause inside a diagnosis report."""
-
     category: str
     call_index: int
     explanation: str
@@ -241,8 +252,6 @@ class DiagnosisCause(BaseModel):
 
 
 class DiagnosisAction(BaseModel):
-    """One concrete recommendation inside a diagnosis report."""
-
     priority: int = Field(ge=1, le=5)
     title: str
     concrete_change: str
@@ -250,8 +259,6 @@ class DiagnosisAction(BaseModel):
 
 
 class DiagnosisReport(BaseModel):
-    """Structured output produced by the OpenMinion Doctor Agent."""
-
     run_id: str
     health_score: int = Field(ge=0, le=100)
     executive_summary: str
@@ -264,8 +271,6 @@ class DiagnosisReport(BaseModel):
 
 
 class TraceRunSummary(BaseModel):
-    """Aggregate metrics for one trace run."""
-
     run_id: str
     session_id: str
     title: str
@@ -285,16 +290,12 @@ class TraceRunSummary(BaseModel):
 
 
 class TraceRunDetail(TraceRunSummary):
-    """One trace run with all calls, findings and the latest diagnosis."""
-
     calls: list[LLMCallRecord] = Field(default_factory=list)
     findings: list[HealthFinding] = Field(default_factory=list)
     latest_diagnosis: DiagnosisReport | None = None
 
 
 class WorkbenchTurnRequest(BaseModel):
-    """Body for ``POST /api/workbench/turn``."""
-
     message: str = Field(min_length=1)
     run_id: str | None = None
     session_id: str | None = None
@@ -305,27 +306,19 @@ class WorkbenchTurnRequest(BaseModel):
 
 
 class ApprovalDecisionRequest(BaseModel):
-    """Body for ``POST /api/workbench/approvals/{approval_id}``."""
-
     decision: ApprovalDecision
 
 
 class DiagnoseRequest(BaseModel):
-    """Body for ``POST /api/diagnose/{run_id}``."""
-
     export_patch: bool = False
 
 
 class CreateRunRequest(BaseModel):
-    """Body for ``POST /api/runs``."""
-
     title: str = Field(default="New Session", min_length=1)
     session_id: str | None = None
 
 
 class HealthResponse(BaseModel):
-    """Response for ``GET /api/health``."""
-
     status: Literal["ok"] = "ok"
     version: str
     openminion_version: str
@@ -333,15 +326,12 @@ class HealthResponse(BaseModel):
 
 
 class SettingsResponse(BaseModel):
-    """Response for ``GET /api/settings`` and ``PUT /api/settings``."""
-
     settings: ProviderSettingsView
     presets: list[ProviderPresetInfo]
+    preset_profiles: dict[ProviderPresetId, PresetProfileView] = Field(default_factory=dict)
 
 
 class WorkbenchTurnResponse(BaseModel):
-    """Response for ``POST /api/workbench/turn``."""
-
     turn_id: str
     run_id: str
     session_id: str
@@ -349,8 +339,6 @@ class WorkbenchTurnResponse(BaseModel):
 
 
 class WSEvent(BaseModel):
-    """Unified WebSocket event envelope for ``/ws/events``."""
-
     type: WSEventType
     ts: str
     run_id: str

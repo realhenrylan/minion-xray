@@ -117,8 +117,8 @@ def _cmd_wrap(args: argparse.Namespace) -> int:
 def _ephemeral_diagnose_proxy(store: TraceStore, settings_store: SettingsStore) -> Iterator[int]:
     """Run a temporary local proxy so standalone ``diagnose`` works without ``start``."""
     registry = ProxyRouteRegistry.from_presets()
-    saved = settings_store.get_settings()
-    registry.register(saved.preset, saved.upstream_base_url)
+    for preset_id, upstream_url in settings_store.get_all_upstreams().items():
+        registry.register(preset_id, upstream_url)
     port, sock, server, thread = _start_server(_build_app(store, registry))
     try:
         yield port

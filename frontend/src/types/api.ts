@@ -7,7 +7,7 @@ export type ProviderPresetId =
   | "deepseek"
   | "openai"
   | "anthropic"
-  | "openrouter"
+  | "opencode_go"
   | "groq"
   | "ollama"
   | "cortensor"
@@ -68,6 +68,7 @@ export interface ProviderSettings {
   api_key: string;
   workspace_dir: string;
   permission_mode: PermissionMode;
+  custom_label?: string;
 }
 
 export interface ProviderSettingsView {
@@ -78,6 +79,15 @@ export interface ProviderSettingsView {
   has_api_key: boolean;
   workspace_dir: string;
   permission_mode: PermissionMode;
+}
+
+export interface PresetProfileView {
+  preset: ProviderPresetId;
+  model: string;
+  upstream_base_url: string;
+  custom_label: string;
+  api_key_masked: string;
+  has_api_key: boolean;
 }
 
 export interface ContextSegment {
@@ -226,6 +236,7 @@ export interface HealthResponse {
 export interface SettingsResponse {
   settings: ProviderSettingsView;
   presets: ProviderPresetInfo[];
+  preset_profiles?: Partial<Record<ProviderPresetId, PresetProfileView>>;
 }
 
 /* -------------------------------------------------------------------------- */

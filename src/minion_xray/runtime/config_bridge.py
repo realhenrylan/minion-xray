@@ -14,6 +14,7 @@ from pydantic import ValidationError
 from minion_xray.models import (
     PROVIDER_PRESETS,
     PermissionMode,
+    PresetProfileView,
     ProviderPresetId,
     ProviderSettings,
     ProviderSettingsView,
@@ -23,11 +24,35 @@ logger = logging.getLogger(__name__)
 
 MANAGED_AGENT_ID = "minion_xray"
 _FALLBACK_READONLY_BLOCKED = ("file.write", "file.edit", "shell.exec", "shell.run")
+_PRESET_CONFIG_FIELDS = ("model", "upstream_base_url", "custom_label")
+
+
+def _extract_preset_configs(raw: dict[str, Any]) -> dict[str, dict[str, str]]:
+    configs: dict[str, dict[str, str]] = {}
+    raw_configs = raw.get("preset_configs")
+    if isinstance(raw_configs, dict):
+        for preset_id, entry in raw_configs.items():
+            if preset_id not in PROVIDER_PRESETS or not isinstance(entry, dict):
+                continue
+            configs[str(preset_id)] = {
+                field: entry.get(field).strip() if isinstance(entry.get(field), str) else ""
+                for field in _PRESET_CONFIG_FIELDS
+            }
+    active = raw.get("preset")
+    if isinstance(active, str) and active in PROVIDER_PRESETS and active not in configs:
+        model = raw.get("model")
+        upstream = raw.get("upstream_base_url")
+        label = raw.get("custom_label", "")
+        if isinstance(model, str) and isinstance(upstream, str):
+            configs[active] = {
+                "model": model.strip(),
+                "upstream_base_url": upstream.strip(),
+                "custom_label": label.strip() if isinstance(label, str) else "",
+            }
+    return configs
 
 
 def _mask_secret(secret: str) -> str:
-    """Return a redacted preview that never exposes the full secret."""
-
     cleaned = secret.strip()
     if not cleaned:
         return ""
@@ -56,8 +81,6 @@ def _write_json_object(path: Path, payload: dict[str, Any]) -> None:
 
 
 class SettingsStore:
-    """Persist non-sensitive settings and local secrets separately."""
-
     def __init__(self, data_dir: str | Path, default_workspace: str | Path | None = None) -> None:
         self.data_dir = Path(data_dir)
         self.data_dir.mkdir(parents=True, exist_ok=True)
@@ -95,23 +118,24 @@ class SettingsStore:
         return os.environ.get(env_name, "").strip()
 
     def get_settings(self) -> ProviderSettings:
-        """Return full settings including the resolved API key (internal use)."""
-
         raw = _read_json_object(self.settings_path)
         if raw:
-            try:
-                base = ProviderSettings.model_validate({**raw, "api_key": ""})
-            except ValidationError as exc:
-                logger.warning("Invalid settings.json, using defaults: %s", exc)
+            preset = raw.get("preset")
+            if not isinstance(preset, str) or preset not in PROVIDER_PRESETS:
+                logger.warning("Unknown preset in settings.json: %r; using defaults", preset)
                 base = self._default_settings()
+            else:
+                try:
+                    base = ProviderSettings.model_validate({**raw, "api_key": ""})
+                except ValidationError as exc:
+                    logger.warning("Invalid settings.json, using defaults: %s", exc)
+                    base = self._default_settings()
         else:
             base = self._default_settings()
         api_key = self._resolve_api_key(base.preset, self._read_secrets())
         return base.model_copy(update={"api_key": api_key})
 
     def get_view(self) -> ProviderSettingsView:
-        """Return the strictly redacted settings view for the GUI."""
-
         settings = self.get_settings()
         return ProviderSettingsView(
             preset=settings.preset,
@@ -123,23 +147,54 @@ class SettingsStore:
             permission_mode=settings.permission_mode,
         )
 
-    def save_settings(self, payload: ProviderSettings) -> ProviderSettingsView:
-        """Persist settings; an empty api_key keeps the previously stored key."""
+    def get_preset_profiles(self) -> dict[ProviderPresetId, PresetProfileView]:
+        raw = _read_json_object(self.settings_path)
+        preset_configs = _extract_preset_configs(raw)
+        secrets = self._read_secrets()
+        profiles: dict[ProviderPresetId, PresetProfileView] = {}
+        for preset_id, info in PROVIDER_PRESETS.items():
+            entry = preset_configs.get(preset_id, {})
+            api_key = self._resolve_api_key(preset_id, secrets)
+            profiles[preset_id] = PresetProfileView(
+                preset=preset_id,
+                model=entry.get("model") or info.default_model,
+                upstream_base_url=entry.get("upstream_base_url") or info.upstream_base_url,
+                custom_label=entry.get("custom_label", ""),
+                api_key_masked=_mask_secret(api_key),
+                has_api_key=bool(api_key.strip()),
+            )
+        return profiles
 
+    def get_all_upstreams(self) -> dict[ProviderPresetId, str]:
+        raw = _read_json_object(self.settings_path)
+        preset_configs = _extract_preset_configs(raw)
+        upstreams: dict[ProviderPresetId, str] = {}
+        for preset_id, info in PROVIDER_PRESETS.items():
+            saved = preset_configs.get(preset_id, {}).get("upstream_base_url", "").strip()
+            valid = saved.lower().startswith(("http://", "https://"))
+            upstreams[preset_id] = saved if valid else info.upstream_base_url
+        return upstreams
+
+    def save_settings(self, payload: ProviderSettings) -> ProviderSettingsView:
+        preset_configs = _extract_preset_configs(_read_json_object(self.settings_path))
+        preset_configs[payload.preset] = {
+            "model": payload.model,
+            "upstream_base_url": payload.upstream_base_url,
+            "custom_label": payload.custom_label,
+        }
         secrets = self._read_secrets()
         submitted_key = payload.api_key.strip()
         if submitted_key:
             secrets[payload.preset] = submitted_key
             _write_json_object(self.secrets_path, secrets)
         non_sensitive = payload.model_dump(exclude={"api_key"})
+        non_sensitive["preset_configs"] = preset_configs
         _write_json_object(self.settings_path, non_sensitive)
         return self.get_view()
 
 
 @dataclass(frozen=True, slots=True)
 class ManagedRunConfig:
-    """Immutable description of one isolated OpenMinion run configuration."""
-
     config_path: Path
     home_dir: Path
     data_root: Path
@@ -193,8 +248,6 @@ def _action_policy_for(permission_mode: PermissionMode) -> dict[str, Any]:
 
 
 class ManagedConfigBridge:
-    """Generate isolated OpenMinion ``agents.json`` files bound to the proxy."""
-
     def __init__(self, data_dir: str | Path, proxy_port: int) -> None:
         port = int(proxy_port)
         if not 1 <= port <= 65535:
@@ -203,8 +256,6 @@ class ManagedConfigBridge:
         self.proxy_port = port
 
     def build_proxy_base_url(self, preset: ProviderPresetId, run_id: str) -> str:
-        """Return the local proxy base URL aligned with WP-2 routing."""
-
         cleaned = _validate_run_id(run_id)
         return f"http://127.0.0.1:{self.proxy_port}/proxy/{preset}/{cleaned}"
 
@@ -215,8 +266,6 @@ class ManagedConfigBridge:
         *,
         provider_override: str | None = None,
     ) -> ManagedRunConfig:
-        """Materialize an isolated run directory and ``agents.json``."""
-
         cleaned = _validate_run_id(run_id)
         run_dir = self.data_dir / "runs" / cleaned
         home_dir = run_dir / "home"

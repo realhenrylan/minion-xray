@@ -31,6 +31,7 @@ export default function App() {
     health,
     settings,
     presets,
+    presetProfiles,
     runs,
     runsLoaded,
     selectedRunId,
@@ -53,6 +54,7 @@ export default function App() {
     createNewRun,
     deleteSelectedRun,
     saveSettings,
+    clearSettingsError,
     startDiagnosis,
     applyEvent,
   } = workspace;
@@ -156,25 +158,28 @@ export default function App() {
       void bootstrap();
       return;
     }
+    clearSettingsError();
     setSettingsOpen(true);
-  }, [settings, notify, bootstrap]);
+  }, [settings, notify, bootstrap, clearSettingsError]);
 
   const handleCloseSettings = useCallback((): void => {
     if (!settingsSaving) {
+      clearSettingsError();
       setSettingsOpen(false);
     }
-  }, [settingsSaving]);
+  }, [settingsSaving, clearSettingsError]);
 
   const handleSaveSettings = useCallback(
     (payload: ProviderSettings): void => {
       void saveSettings(payload).then((ok) => {
         if (ok) {
+          clearSettingsError();
           setSettingsOpen(false);
           notify("success", "Model settings saved");
         }
       });
     },
-    [saveSettings, notify],
+    [saveSettings, notify, clearSettingsError],
   );
 
   const handleDiagnose = useCallback(
@@ -213,6 +218,8 @@ export default function App() {
       <TopBar
         health={health}
         settings={settings}
+        presets={presets}
+        presetProfiles={presetProfiles}
         runs={runs}
         selectedRunId={selectedRunId}
         theme={theme}
@@ -284,6 +291,7 @@ export default function App() {
         <SettingsModal
           settings={settings}
           presets={presets}
+          presetProfiles={presetProfiles}
           saving={settingsSaving}
           error={settingsError}
           onSave={handleSaveSettings}

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   HealthResponse,
+  PresetProfileView,
+  ProviderPresetId,
   ProviderPresetInfo,
   ProviderSettings,
   ProviderSettingsView,
@@ -33,6 +35,7 @@ export interface TraceWorkspaceController {
   health: HealthResponse | null;
   settings: ProviderSettingsView | null;
   presets: ProviderPresetInfo[];
+  presetProfiles: Partial<Record<ProviderPresetId, PresetProfileView>>;
   runs: TraceRunSummary[];
   runsLoaded: boolean;
   selectedRunId: string | null;
@@ -55,6 +58,7 @@ export interface TraceWorkspaceController {
   createNewRun: () => Promise<string | null>;
   deleteSelectedRun: () => Promise<string | null>;
   saveSettings: (payload: ProviderSettings) => Promise<boolean>;
+  clearSettingsError: () => void;
   startDiagnosis: (exportPatch: boolean) => Promise<string | null>;
   applyEvent: (event: WSEvent) => void;
 }
@@ -99,6 +103,9 @@ export function useTraceWorkspace(): TraceWorkspaceController {
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [settings, setSettings] = useState<ProviderSettingsView | null>(null);
   const [presets, setPresets] = useState<ProviderPresetInfo[]>([]);
+  const [presetProfiles, setPresetProfiles] = useState<
+    Partial<Record<ProviderPresetId, PresetProfileView>>
+  >({});
   const [runs, setRuns] = useState<TraceRunSummary[]>([]);
   const [runsLoaded, setRunsLoaded] = useState(false);
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
@@ -171,6 +178,7 @@ export function useTraceWorkspace(): TraceWorkspaceController {
     if (settingsResult.status === "fulfilled") {
       setSettings(settingsResult.value.settings);
       setPresets(settingsResult.value.presets);
+      setPresetProfiles(settingsResult.value.preset_profiles ?? {});
     } else {
       errors.push(`Failed to load settings: ${errorMessage(settingsResult.reason)}`);
     }
@@ -318,6 +326,7 @@ export function useTraceWorkspace(): TraceWorkspaceController {
       const response = await updateSettings(payload);
       setSettings(response.settings);
       setPresets(response.presets);
+      setPresetProfiles(response.preset_profiles ?? {});
       void getHealth().then(setHealth).catch(() => undefined);
       return true;
     } catch (error) {
@@ -326,6 +335,10 @@ export function useTraceWorkspace(): TraceWorkspaceController {
     } finally {
       setSettingsSaving(false);
     }
+  }, []);
+
+  const clearSettingsError = useCallback((): void => {
+    setSettingsError(null);
   }, []);
 
   const startDiagnosis = useCallback(
@@ -374,7 +387,7 @@ export function useTraceWorkspace(): TraceWorkspaceController {
               diagnosingRef.current = false;
               setDiagnosing(false);
             }
-          }, 180_000);
+          }, 260_000);
         }
         void refreshRuns();
         return null;
@@ -517,6 +530,7 @@ export function useTraceWorkspace(): TraceWorkspaceController {
     health,
     settings,
     presets,
+    presetProfiles,
     runs,
     runsLoaded,
     selectedRunId,
@@ -539,6 +553,7 @@ export function useTraceWorkspace(): TraceWorkspaceController {
     createNewRun,
     deleteSelectedRun,
     saveSettings,
+    clearSettingsError,
     startDiagnosis,
     applyEvent,
   };

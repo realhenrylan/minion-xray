@@ -19,6 +19,7 @@ from fastapi import FastAPI
 from minion_xray import proxy as px
 from minion_xray.models import PROVIDER_PRESETS, TraceRunDetail, WSEventType
 from minion_xray.proxy.cli_wrap import build_wrap_env, format_wrap_summary, run_wrapped_command
+from minion_xray.proxy.routes import _join_upstream_url
 from minion_xray.storage.db import TraceStore
 
 _CHAT_OK = b'{"model":"m","choices":[{"message":{"content":"ok"}}],"usage":{"prompt_tokens":5,"completion_tokens":1}}'
@@ -295,6 +296,58 @@ async def test_paths_registry_protocol_and_empty_upstream_path(tmp_db_path: Path
     store.close()
 
 
+def test_join_upstream_url_avoids_duplicate_paths() -> None:
+    base = "https://example.com/v1/chat/completions"
+    assert _join_upstream_url(base, "chat/completions", "") == base
+    assert _join_upstream_url(base, "v1/chat/completions", "") == base
+    assert _join_upstream_url(base, "/chat/completions", "trace=1") == f"{base}?trace=1"
+    assert (
+        _join_upstream_url("https://example.com/v1", "v1/chat/completions", "")
+        == "https://example.com/v1/chat/completions"
+    )
+    assert (
+        _join_upstream_url("https://example.com/v1", "chat/completions", "")
+        == "https://example.com/v1/chat/completions"
+    )
+
+
+async def test_opencode_session_header_injection(tmp_db_path: Path) -> None:
+    store = TraceStore(tmp_db_path)
+    registry = px.ProxyRouteRegistry()
+    registry.register("opencode_go", "https://opencode.ai/inference/go/openai/v1")
+    registry.register("custom", "https://opencode.ai/zen/go/v1")
+    registry.register("custom_sub", "https://api.opencode.ai/v1")
+    registry.register("other", "https://api.example.com/v1")
+    captured: list[dict[str, str]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(dict(request.headers))
+        return httpx.Response(200, json=json.loads(_CHAT_OK))
+
+    upstream = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    app = _make_app(store, registry, http_client=upstream)
+    body = {"model": "deepseek-v4.1-flash", "messages": [{"role": "user", "content": "hi"}]}
+    async with upstream, _client(app) as client:
+        r1 = await client.post("/proxy/opencode_go/run_go/v1/chat/completions", json=body)
+        r2 = await client.post("/proxy/custom/run_custom/v1/chat/completions", json=body)
+        r3 = await client.post(
+            "/proxy/custom/run_custom/v1/chat/completions",
+            json=body,
+            headers={"X-OpenCode-Session": "ses_caller_choice"},
+        )
+        r4 = await client.post("/proxy/custom_sub/run_sub/v1/chat/completions", json=body)
+        r5 = await client.post("/proxy/opencode_go/models", json=body)
+        r6 = await client.post("/proxy/other/run_other/v1/chat/completions", json=body)
+    assert [r.status_code for r in (r1, r2, r3, r4, r5, r6)] == [200] * 6
+    assert captured[0]["x-opencode-session"] == "ses_run_go"
+    assert captured[1]["x-opencode-session"] == "ses_run_custom"
+    assert captured[2]["x-opencode-session"] == "ses_caller_choice"
+    assert captured[3]["x-opencode-session"] == "ses_run_sub"
+    assert captured[4]["x-opencode-session"].startswith("ses_run_")
+    assert "x-opencode-session" not in captured[5]
+    store.close()
+
+
 async def test_consecutive_calls_cache_bust_and_finding(tmp_db_path: Path) -> None:
     store = TraceStore(tmp_db_path)
     store.create_run(title="Cache", run_id="run_cache", source="live")
@@ -418,9 +471,8 @@ def test_wrap_env_summary_and_subprocess(tmp_db_path: Path, capfd: Any) -> None:
     env = build_wrap_env(base, proxy_port=9123, preset="deepseek", run_id="run_abc")
     expected = "http://127.0.0.1:9123/proxy/deepseek/run_abc"
     assert env["OPENAI_BASE_URL"] == env["OPENAI_API_BASE"] == env["ANTHROPIC_BASE_URL"] == expected
-    assert (
-        env["DEEPSEEK_BASE_URL"] == env["OPENROUTER_BASE_URL"] == env["GROQ_BASE_URL"] == expected
-    )
+    assert env["DEEPSEEK_BASE_URL"] == env["OPENCODE_BASE_URL"] == env["GROQ_BASE_URL"] == expected
+    assert "OPENROUTER_BASE_URL" not in env
     assert env["PATH"] == "bin" and base["OPENAI_BASE_URL"] == "https://old.example"
     fields = {"run_id": "run_x", "session_id": "s", "title": "wrap test", "source": "live"}
     fields.update(started_at="2026-01-01T00:00:00Z", updated_at="2026-01-01T00:00:00Z")

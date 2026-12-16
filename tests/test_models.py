@@ -21,6 +21,7 @@ from minion_xray.models import (
     HealthFinding,
     HealthResponse,
     LLMCallRecord,
+    PresetProfileView,
     ProviderPresetId,
     ProviderSettings,
     ProviderSettingsView,
@@ -91,6 +92,34 @@ def test_deepseek_preset_matches_spec_defaults() -> None:
     assert deepseek.api_key_env == "DEEPSEEK_API_KEY"
 
 
+def test_opencode_go_preset_and_pricing_replace_openrouter() -> None:
+    assert "openrouter" not in get_args(ProviderPresetId)
+    assert "openrouter" not in PROVIDER_PRESETS
+    info = PROVIDER_PRESETS["opencode_go"]
+    assert info.label == "OpenCode Go"
+    assert info.upstream_base_url == "https://opencode.ai/inference/go/openai/v1"
+    assert info.default_model == "deepseek-v4.1-flash"
+    assert info.openminion_provider == "openai"
+    assert info.api_key_env == "OPENCODE_API_KEY"
+    assert "openai/gpt-4.1-mini" not in MODEL_PRICING_PER_1M
+    expected = {
+        "deepseek-v4.1-flash": (0.15, 0.60, 0.003),
+        "deepseek-v4-pro": (0.66, 1.98, 0.022),
+        "glm-5.3": (1.40, 4.40, 0.26),
+        "glm-5.3-flash": (0.15, 0.50, 0.03),
+        "kimi-k3": (3.00, 15.00, 0.30),
+        "kimi-k3.1-pro": (2.00, 10.00, 0.20),
+    }
+    for model, prices in expected.items():
+        pricing = MODEL_PRICING_PER_1M[model]
+        actual = (
+            pricing.input_per_1m_usd,
+            pricing.output_per_1m_usd,
+            pricing.cached_input_per_1m_usd,
+        )
+        assert actual == prices
+
+
 def test_model_pricing_table_has_positive_and_free_entries() -> None:
     assert "deepseek-chat" in MODEL_PRICING_PER_1M
     assert "gpt-4.1-mini" in MODEL_PRICING_PER_1M
@@ -111,6 +140,7 @@ def test_provider_settings_defaults() -> None:
     )
     assert settings.permission_mode == "ask"
     assert settings.api_key == "sk-secret"
+    assert settings.custom_label == ""
 
 
 def test_provider_settings_rejects_invalid_preset_and_empty_model() -> None:
@@ -128,6 +158,42 @@ def test_provider_settings_rejects_invalid_preset_and_empty_model() -> None:
             upstream_base_url="https://example.com",
             workspace_dir="D:/work",
         )
+
+
+def test_provider_settings_strips_fields_and_validates_url_scheme() -> None:
+    settings = ProviderSettings(
+        preset="custom",
+        model="  my-model  ",
+        upstream_base_url="  HTTPS://Example.com/v1  ",
+        custom_label="  My Label  ",
+        workspace_dir="  D:/work  ",
+    )
+    assert settings.model == "my-model"
+    assert settings.upstream_base_url == "HTTPS://Example.com/v1"
+    assert settings.custom_label == "My Label"
+    assert settings.workspace_dir == "D:/work"
+    assert settings.api_key == ""
+    with pytest.raises(ValidationError, match="upstream_base_url"):
+        ProviderSettings(
+            preset="custom",
+            model="m",
+            upstream_base_url="ftp://example.com/v1",
+            workspace_dir="D:/work",
+        )
+    base: dict[str, object] = {
+        "preset": "openai",
+        "model": "gpt-4.1-mini",
+        "upstream_base_url": "https://api.openai.com/v1",
+        "workspace_dir": "D:/work",
+    }
+    for overrides in (
+        {"model": "   "},
+        {"upstream_base_url": " \t "},
+        {"workspace_dir": "  "},
+        {"custom_label": "x" * 65},
+    ):
+        with pytest.raises(ValidationError):
+            ProviderSettings.model_validate({**base, **overrides})
 
 
 def test_provider_settings_view_never_exposes_plaintext_api_key() -> None:
@@ -164,6 +230,54 @@ def test_provider_settings_view_never_exposes_plaintext_api_key() -> None:
             has_api_key=True,
             workspace_dir="D:/work",
         )
+
+
+def test_preset_profile_view_extra_forbid_and_settings_response_profiles() -> None:
+    profile = PresetProfileView(
+        preset="opencode_go",
+        model="deepseek-v4.1-flash",
+        upstream_base_url="https://opencode.ai/inference/go/openai/v1",
+        custom_label="Go",
+        api_key_masked="********1234",
+        has_api_key=True,
+    )
+    assert profile.custom_label == "Go"
+    assert set(profile.model_dump()) == {
+        "preset",
+        "model",
+        "upstream_base_url",
+        "custom_label",
+        "api_key_masked",
+        "has_api_key",
+    }
+    with pytest.raises(ValidationError):
+        PresetProfileView(
+            preset="openai",
+            model="m",
+            upstream_base_url="https://api.openai.com/v1",
+            api_key="sk-secret",  # type: ignore[call-arg]
+        )
+    defaults = PresetProfileView(
+        preset="deepseek",
+        model="deepseek-chat",
+        upstream_base_url="https://api.deepseek.com/v1",
+    )
+    assert defaults.custom_label == "" and defaults.has_api_key is False
+    view = ProviderSettingsView(
+        preset="deepseek",
+        model="deepseek-chat",
+        upstream_base_url="https://api.deepseek.com/v1",
+        api_key_masked="",
+        has_api_key=False,
+        workspace_dir="D:/work",
+    )
+    response = SettingsResponse(
+        settings=view,
+        presets=list(PROVIDER_PRESETS.values()),
+        preset_profiles={"deepseek": defaults},
+    )
+    assert response.preset_profiles["deepseek"].model == "deepseek-chat"
+    assert SettingsResponse(settings=view, presets=response.presets).preset_profiles == {}
 
 
 def test_context_segment_boundaries() -> None:
