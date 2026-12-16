@@ -462,3 +462,35 @@ def test_wrap_env_summary_and_subprocess(tmp_db_path: Path, capfd: Any) -> None:
         ) == (1, 11, 3)
     finally:
         store.close()
+
+
+def test_doctor_internal_prefix_passthrough_without_polluting_runs(tmp_db_path: Path) -> None:
+    seen_paths: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_paths.append(request.url.path)
+        return httpx.Response(200, content=_CHAT_OK, headers={"content-type": "application/json"})
+
+    async def _run() -> None:
+        store = TraceStore(tmp_db_path)
+        registry = px.ProxyRouteRegistry()
+        registry.register("deepseek", "https://upstream.example/v1")
+        upstream = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        app = _make_app(store, registry, http_client=upstream)
+        try:
+            async with _client(app) as client:
+                resp = await client.post(
+                    "/proxy/deepseek/doctor-demo-bloat-tax/chat/completions",
+                    json={
+                        "model": "deepseek-chat",
+                        "messages": [{"role": "user", "content": "audit"}],
+                    },
+                )
+            assert resp.status_code == 200
+            assert seen_paths == ["/v1/chat/completions"]
+            assert store.list_runs() == []
+        finally:
+            await upstream.aclose()
+            store.close()
+
+    asyncio.run(_run())

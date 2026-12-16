@@ -94,7 +94,7 @@ def _split_route_path(store: TraceStore, rest: str) -> tuple[str | None, str]:
     first, _, tail = rest.partition("/")
     if not first:
         return None, ""
-    known = first.startswith(("run_", "demo-")) or (
+    known = first.startswith(("run_", "demo-", "doctor-", "diagnostics-")) or (
         first not in API_ROOTS and store.run_exists(first)
     )
     return (first, tail.lstrip("/")) if known else (None, rest.lstrip("/"))
@@ -190,6 +190,8 @@ def _create_call_context(
     started: float,
 ) -> CallContext | None:
     if protocol not in LLM_PROTOCOLS:
+        return None
+    if path_run_id is not None and path_run_id.startswith(("doctor-", "diagnostics-")):
         return None
     if path_run_id is not None:
         run_id = _ensure_run(runtime.store, path_run_id)
