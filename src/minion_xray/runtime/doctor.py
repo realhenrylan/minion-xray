@@ -23,9 +23,10 @@ from minion_xray.storage.db import TraceStore
 logger = logging.getLogger(__name__)
 DOCTOR_AGENT_NAME = "minion_doctor"
 _FENCED_BLOCK_RE = re.compile(r"```(?:json)?\s*(.*?)```", re.DOTALL | re.IGNORECASE)
-_MAIN = "You are Minion X-Ray Doctor, a prompt-cache and context-efficiency auditor. Inspect the trace with the read-only tools, delegate cache analysis to cache_auditor and tool-output bloat or loop analysis to tool_auditor, then return a single JSON object matching the DiagnosisReport schema: run_id, health_score (0-100), executive_summary, root_causes[{category, call_index, explanation, impact_tokens}], recommendations[{priority (1-5), title, concrete_change, expected_token_saving_pct}], cache_audit_summary, tool_audit_summary. Call export_optimization_patch only when the user explicitly asks for a patch export."  # noqa: E501
-_CACHE_P = "You are cache_auditor. Call get_trace_overview and get_cache_bust_details, then summarize prompt-cache hit ratio, divergence points and wasted tokens concisely."  # noqa: E501
-_TOOL_P = "You are tool_auditor. Call get_bloat_and_loop_evidence and get_trace_overview, then summarize oversized tool outputs, repeated-tool dead weight and loop thrashing."  # noqa: E501
+_READONLY_HANDOFF_TOOLS = frozenset({"transfer_to_cache_auditor", "transfer_to_tool_auditor"})
+_MAIN = "You are Minion X-Ray Doctor, a prompt-cache and context-efficiency auditor. Inspect the trace with the read-only tools, delegate cache analysis to cache_auditor and tool-output bloat or loop analysis to tool_auditor, then synthesize root causes and actionable recommendations from the evidence. Call export_optimization_patch only when the user explicitly asks for a patch export."  # noqa: E501
+_CACHE_P = "You are cache_auditor. Call get_trace_overview and get_cache_bust_details once, then immediately reply with a concise 3-5 bullet summary of hit ratio, cache-bust call indices, divergence sections, and wasted tokens."  # noqa: E501
+_TOOL_P = "You are tool_auditor. Call get_bloat_and_loop_evidence and get_trace_overview once, then immediately reply with a concise 3-5 bullet summary of findings, largest context segments, and any bloat or loop thrashing."  # noqa: E501
 
 
 class DoctorWorkflowError(RuntimeError):
@@ -40,10 +41,7 @@ def _extract_report_from_text(raw_text: str, run_id: str) -> DiagnosisReport | N
     """Recover a DiagnosisReport from fenced JSON blocks or embedded objects."""
     candidates = [m.group(1).strip() for m in _FENCED_BLOCK_RE.finditer(raw_text)]
     decoder, cursor = json.JSONDecoder(), 0
-    while cursor < len(raw_text):
-        start = raw_text.find("{", cursor)
-        if start < 0:
-            break
+    while (start := raw_text.find("{", cursor)) >= 0:
         try:
             _, end = decoder.raw_decode(raw_text[start:])
             candidates.append(raw_text[start : start + end])
@@ -57,6 +55,10 @@ def _extract_report_from_text(raw_text: str, run_id: str) -> DiagnosisReport | N
         except ValidationError:
             continue
     return None
+
+
+def _bind_tool(method: Callable[..., str], **opts: Any) -> Callable[..., Any]:
+    return tool(**opts)(functools.wraps(method)(lambda *args, **kwargs: method(*args, **kwargs)))
 
 
 class DoctorWorkflow:
@@ -92,9 +94,8 @@ class DoctorWorkflow:
         detail = self.store.get_run_detail(run_id)
         if detail is None:
             return f"Run: {run_id}\nNo trace data was found for this run_id."
-        lines = [f"Run: {detail.run_id} title={detail.title!r} status={detail.status}"]
         totals = f"Totals: calls={detail.call_count} in={detail.input_tokens} out={detail.output_tokens} cached={detail.cached_input_tokens} hit={detail.cache_hit_ratio:.3f} cost={detail.total_estimated_cost_usd:.6f} findings={detail.finding_count} health={detail.health_score}"  # noqa: E501
-        lines.append(totals)
+        lines = [f"Run: {detail.run_id} title={detail.title!r} status={detail.status}", totals]
         lines.extend(
             f"- call#{c.call_index} model={c.model} in={c.input_tokens} out={c.output_tokens} cached={c.cached_input_tokens} hit={c.cache_hit_ratio:.3f} cost={c.estimated_cost_usd:.6f} latency_ms={c.latency_ms} cache_bust={c.cache_diff is not None}"
             for c in detail.calls
@@ -111,8 +112,7 @@ class DoctorWorkflow:
             return f"No cache-bust events detected for run {run_id}."
         lines = [f"Cache-bust events for run {run_id} ({len(busts)}):"]
         for c in busts:
-            diff = c.cache_diff
-            if diff is not None:
+            if (diff := c.cache_diff) is not None:
                 row = f"- call#{c.call_index} prev_call#{diff.prev_call_index} prev_hit={diff.prev_cache_hit_ratio:.3f} curr_hit={diff.curr_cache_hit_ratio:.3f} lcp={diff.lcp_char_offset} section={diff.divergence_section!r} wasted={diff.estimated_wasted_tokens}\n  prev_snippet: {diff.prev_snippet}\n  curr_snippet: {diff.curr_snippet}"  # noqa: E501
                 lines.append(row)
         return "\n".join(lines)
@@ -163,26 +163,20 @@ class DoctorWorkflow:
 
     def build_tools(self) -> list[Callable[..., Any]]:
         """Build the three read-only tools and the approval-gated export tool."""
-
-        def bind(method: Callable[..., str], **opts: Any) -> Callable[..., Any]:
-            @functools.wraps(method)
-            def wrapper(*args: Any, **kwargs: Any) -> str:
-                return method(*args, **kwargs)
-
-            return tool(**opts)(wrapper)
-
         read_only: dict[str, Any] = {"min_scope": "READ_ONLY", "idempotent": True}
         return [
-            bind(self.get_trace_overview, **read_only),
-            bind(self.get_cache_bust_details, **read_only),
-            bind(self.get_bloat_and_loop_evidence, **read_only),
-            bind(self.export_optimization_patch),
+            _bind_tool(self.get_trace_overview, **read_only),
+            _bind_tool(self.get_cache_bust_details, **read_only),
+            _bind_tool(self.get_bloat_and_loop_evidence, **read_only),
+            _bind_tool(self.export_optimization_patch),
         ]
 
     def make_approval_callback(self, run_id: str) -> Callable[[str, dict[str, Any], str], bool]:
         """Return an approval callback bridging OpenMinion to ApprovalHub (source=doctor)."""
 
         def approval_callback(tool_name: str, args: dict[str, Any], approval_id: str) -> bool:
+            if tool_name in _READONLY_HANDOFF_TOOLS:
+                return True
             preview = json.dumps(args, ensure_ascii=False, default=str)[:197]
             risk = f"Doctor agent requests write tool '{tool_name}': {preview}"
             payload = ApprovalRequestPayload(
@@ -198,7 +192,6 @@ class DoctorWorkflow:
         tools: list[Callable[..., Any]],
         approval_callback: Callable[[str, dict[str, Any], str], bool],
     ) -> tuple[om.Agent[Any, DiagnosisReport], om.APIRuntime]:
-        del approval_callback
         runtime = om.APIRuntime.from_config_path(
             str(cfg.config_path),
             home_root=str(cfg.home_dir),
@@ -206,13 +199,18 @@ class DoctorWorkflow:
             logging_mode="interactive",
         )
         try:
-            rts = [t for t in tools if getattr(t.tool_decl, "min_scope", "") == "READ_ONLY"]
+            ro = {str(t.tool_decl.name) for t in tools if t.tool_decl.min_scope == "READ_ONLY"}
+            c_tools = sorted(ro & {"get_trace_overview", "get_cache_bust_details"})
+            t_tools = sorted(ro & {"get_bloat_and_loop_evidence", "get_trace_overview"})
             seed = om.Agent(runtime=runtime, name=DOCTOR_AGENT_NAME, instructions=_MAIN)
-            cache_agent = om.subagent(seed, instructions=_CACHE_P, tools=rts, name="cache_auditor")
-            tool_agent = om.subagent(seed, instructions=_TOOL_P, tools=rts, name="tool_auditor")
+            kw: dict[str, Any] = {"timeout_seconds": 90}
+            c_ag = om.subagent(
+                seed, instructions=_CACHE_P, tools=c_tools, name="cache_auditor", **kw
+            )
+            t_ag = om.subagent(seed, instructions=_TOOL_P, tools=t_tools, name="tool_auditor", **kw)
             handoffs = [
-                om.Handoff(cache_agent, description="Audit cache hit ratio and cache busts."),
-                om.Handoff(tool_agent, description="Audit tool bloat and loop thrashing."),
+                om.Handoff(c_ag, description="Audit cache hit ratio and cache busts."),
+                om.Handoff(t_ag, description="Audit tool bloat and loop thrashing."),
             ]
             agent: om.Agent[Any, DiagnosisReport] = om.Agent(
                 runtime=runtime,
@@ -229,7 +227,8 @@ class DoctorWorkflow:
 
     def _prompt(self, run_id: str, detail: TraceRunDetail, export_patch: bool) -> str:
         export_line = "Then export a patch." if export_patch else "No patch export."
-        return f"Diagnose trace run {run_id}. Metrics: calls={detail.call_count} input_tokens={detail.input_tokens} cached={detail.cached_input_tokens} cache_hit={detail.cache_hit_ratio:.3f} findings={detail.finding_count} health={detail.health_score}. Use the read-only tools and delegate to cache_auditor and tool_auditor. Respond with only the DiagnosisReport JSON object. {export_line}"  # noqa: E501
+        schema = "Return a single JSON object matching the DiagnosisReport schema: run_id, health_score (0-100), executive_summary, root_causes[{category, call_index, explanation, impact_tokens}], recommendations[{priority (1-5), title, concrete_change, expected_token_saving_pct}], cache_audit_summary, tool_audit_summary."  # noqa: E501
+        return f"Diagnose trace run {run_id}. Metrics: calls={detail.call_count} input_tokens={detail.input_tokens} cached={detail.cached_input_tokens} cache_hit={detail.cache_hit_ratio:.3f} findings={detail.finding_count} health={detail.health_score}. Use the read-only tools and delegate to cache_auditor and tool_auditor. Final answer format: {schema} {export_line}"  # noqa: E501
 
     def _coerce_report(self, output: Any, text: str, run_id: str) -> DiagnosisReport:
         if isinstance(output, DiagnosisReport):
@@ -261,13 +260,12 @@ class DoctorWorkflow:
     def _complete(
         self, report: DiagnosisReport, run_id: str, session_id: str | None, om_run_id: str | None
     ) -> DiagnosisReport:
-        finalized = report.model_copy(
-            update={
-                "run_id": run_id,
-                "openminion_session_id": session_id or report.openminion_session_id,
-                "openminion_run_id": om_run_id or report.openminion_run_id,
-            }
-        )
+        upd = {
+            "run_id": run_id,
+            "openminion_session_id": session_id or report.openminion_session_id,
+            "openminion_run_id": om_run_id or report.openminion_run_id,
+        }
+        finalized = report.model_copy(update=upd)
         self.store.save_diagnosis(finalized)
         self._emit(WSEventType.DOCTOR_COMPLETED, run_id, finalized.model_dump(mode="json"))
         return finalized
@@ -299,9 +297,13 @@ class DoctorWorkflow:
             )
             tools, cb = self.build_tools(), self.make_approval_callback(run_id)
             agent, runtime = (self._agent_factory or self._create_agent)(cfg, tools, cb)
-            result = agent.run(
-                msg, session_id=session_id, resume=bool(session_id), approval_callback=cb
-            )
+            run_kw: dict[str, Any] = {
+                "session_id": session_id,
+                "resume": bool(session_id),
+                "approval_callback": cb,
+                "timeout_seconds": 240.0,
+            }
+            result = agent.run(msg, **run_kw)
             report = self._coerce_report(result.output, result.text, run_id)
             eff_sid = getattr(result, "session_id", None) or session_id
             return self._complete(report, run_id, eff_sid, getattr(result, "run_id", None))
@@ -336,8 +338,7 @@ class DoctorWorkflow:
 
         thread = threading.Thread(target=_worker, name=f"minion-xray-doctor-{run_id}", daemon=True)
         with self._lock:
-            self._threads = [item for item in self._threads if item.is_alive()]
-            self._threads.append(thread)
+            self._threads = [item for item in self._threads if item.is_alive()] + [thread]
         thread.start()
 
     def shutdown(self, timeout_s: float = 5.0) -> None:

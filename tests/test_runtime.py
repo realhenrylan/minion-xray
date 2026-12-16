@@ -14,6 +14,7 @@ from openminion.api import AgentOutputValidationError, APIRuntime, ProviderError
 
 from minion_xray.analyzer import BLOAT_RUN_ID, CACHE_RUN_ID, load_demo_traces
 from minion_xray.models import (
+    PROVIDER_PRESETS,
     DiagnosisReport,
     ProviderSettings,
     WorkbenchTurnRequest,
@@ -22,7 +23,7 @@ from minion_xray.models import (
 )
 from minion_xray.runtime.approval_hub import ApprovalHub, ApprovalRequestPayload
 from minion_xray.runtime.config_bridge import ManagedConfigBridge, SettingsStore
-from minion_xray.runtime.doctor import DoctorWorkflow, DoctorWorkflowError
+from minion_xray.runtime.doctor import _MAIN, DoctorWorkflow, DoctorWorkflowError
 from minion_xray.runtime.workbench import WorkbenchRunner
 from minion_xray.storage.db import TraceStore
 
@@ -118,6 +119,152 @@ def test_settings_store_masks_and_retains_api_key(
     monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-env-secret-abcdef")
     env_view = SettingsStore(tmp_path / "env-store").get_view()
     assert env_view.has_api_key and env_view.api_key_masked == "********cdef"
+
+
+def test_settings_store_persists_per_preset_profiles(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for env_name in ("CUSTOM_API_KEY", "OPENCODE_API_KEY", "DEEPSEEK_API_KEY"):
+        monkeypatch.delenv(env_name, raising=False)
+    store = SettingsStore(tmp_path, default_workspace=tmp_path / "ws")
+    custom = _settings(
+        tmp_path,
+        preset="custom",
+        model="my-custom-model",
+        upstream_base_url="https://custom.example/v1",
+        custom_label="My Local Gateway",
+        api_key="sk-custom-secret-1111",
+        workspace_dir=str(tmp_path / "custom-ws"),
+    )
+    store.save_settings(custom)
+    raw = json.loads((tmp_path / "settings.json").read_text(encoding="utf-8"))
+    assert raw["preset"] == "custom" and raw["custom_label"] == "My Local Gateway"
+    assert raw["preset_configs"]["custom"] == {
+        "model": "my-custom-model",
+        "upstream_base_url": "https://custom.example/v1",
+        "custom_label": "My Local Gateway",
+    }
+    assert "sk-custom-secret-1111" not in json.dumps(raw)
+    go = _settings(
+        tmp_path,
+        preset="opencode_go",
+        model="glm-5.3",
+        upstream_base_url="https://opencode.ai/inference/go/openai/v1",
+        custom_label="",
+        api_key="sk-opencode-secret-2222",
+        workspace_dir=str(tmp_path / "go-ws"),
+    )
+    store.save_settings(go)
+    profiles = store.get_preset_profiles()
+    assert set(profiles) == set(PROVIDER_PRESETS)
+    custom_profile = profiles["custom"]
+    assert custom_profile.model == "my-custom-model"
+    assert custom_profile.upstream_base_url == "https://custom.example/v1"
+    assert custom_profile.custom_label == "My Local Gateway"
+    assert custom_profile.has_api_key is True
+    assert custom_profile.api_key_masked == "********1111"
+    assert "sk-custom-secret-1111" not in custom_profile.model_dump_json()
+    go_profile = profiles["opencode_go"]
+    assert go_profile.model == "glm-5.3" and go_profile.has_api_key
+    assert go_profile.api_key_masked == "********2222"
+    default_profile = profiles["openai"]
+    assert default_profile.model == PROVIDER_PRESETS["openai"].default_model
+    assert default_profile.upstream_base_url == PROVIDER_PRESETS["openai"].upstream_base_url
+    assert default_profile.custom_label == "" and default_profile.has_api_key is False
+    upstreams = store.get_all_upstreams()
+    assert upstreams["custom"] == "https://custom.example/v1"
+    assert upstreams["opencode_go"] == "https://opencode.ai/inference/go/openai/v1"
+    assert upstreams["openai"] == PROVIDER_PRESETS["openai"].upstream_base_url
+    store.save_settings(
+        _settings(
+            tmp_path,
+            preset="deepseek",
+            model="deepseek-reasoner",
+            upstream_base_url="https://api.deepseek.com/v1",
+            api_key="",
+            workspace_dir=str(tmp_path / "deepseek-ws"),
+        )
+    )
+    after = store.get_preset_profiles()
+    assert after["custom"].model == "my-custom-model"
+    assert after["custom"].upstream_base_url == "https://custom.example/v1"
+    assert after["custom"].custom_label == "My Local Gateway"
+    assert after["custom"].has_api_key and after["custom"].api_key_masked.endswith("1111")
+    assert after["opencode_go"].has_api_key and after["opencode_go"].api_key_masked.endswith("2222")
+    assert after["deepseek"].model == "deepseek-reasoner"
+    assert after["deepseek"].has_api_key is False
+    secrets = json.loads((tmp_path / ".secrets.json").read_text(encoding="utf-8"))
+    assert secrets["custom"] == "sk-custom-secret-1111"
+    assert secrets["opencode_go"] == "sk-opencode-secret-2222"
+    assert store.get_settings().preset == "deepseek"
+    assert store.get_settings().model == "deepseek-reasoner"
+
+
+def test_settings_store_migrates_legacy_openrouter_and_old_format(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    for env_name in ("CUSTOM_API_KEY", "OPENCODE_API_KEY", "DEEPSEEK_API_KEY"):
+        monkeypatch.delenv(env_name, raising=False)
+    legacy = {
+        "preset": "openrouter",
+        "model": "openai/gpt-4.1-mini",
+        "upstream_base_url": "https://openrouter.ai/api/v1",
+        "workspace_dir": str(tmp_path / "old-ws"),
+        "permission_mode": "ask",
+        "preset_configs": {
+            "custom": {
+                "model": "kept-model",
+                "upstream_base_url": "https://kept.example/v1",
+                "custom_label": "Kept",
+            },
+            "openrouter": {
+                "model": "legacy",
+                "upstream_base_url": "https://legacy.example/v1",
+                "custom_label": "",
+            },
+        },
+    }
+    (tmp_path / "settings.json").write_text(json.dumps(legacy), encoding="utf-8")
+    (tmp_path / ".secrets.json").write_text(
+        json.dumps({"openrouter": "sk-legacy", "custom": "sk-kept-9876"}), encoding="utf-8"
+    )
+    store = SettingsStore(tmp_path, default_workspace=tmp_path / "default-ws")
+    with caplog.at_level("WARNING"):
+        settings = store.get_settings()
+    assert settings.preset == "deepseek"
+    assert settings.model == PROVIDER_PRESETS["deepseek"].default_model
+    assert settings.workspace_dir == str(tmp_path / "default-ws")
+    assert any("openrouter" in record.getMessage() for record in caplog.records)
+    profiles = store.get_preset_profiles()
+    assert "openrouter" not in profiles
+    assert profiles["custom"].model == "kept-model"
+    assert profiles["custom"].custom_label == "Kept"
+    assert profiles["custom"].has_api_key and profiles["custom"].api_key_masked.endswith("9876")
+    assert store.get_all_upstreams()["custom"] == "https://kept.example/v1"
+    store.save_settings(_settings(tmp_path, api_key=""))
+    raw = json.loads((tmp_path / "settings.json").read_text(encoding="utf-8"))
+    assert raw["preset"] == "deepseek"
+    assert "openrouter" not in raw["preset_configs"]
+    assert raw["preset_configs"]["custom"]["model"] == "kept-model"
+    assert raw["preset_configs"]["deepseek"]["model"] == "deepseek-chat"
+    old_dir = tmp_path / "old"
+    old_dir.mkdir()
+    old = {
+        "preset": "custom",
+        "model": "old-model",
+        "upstream_base_url": "http://old.example/v1",
+        "workspace_dir": str(old_dir / "ws"),
+        "permission_mode": "read_only",
+    }
+    (old_dir / "settings.json").write_text(json.dumps(old), encoding="utf-8")
+    old_store = SettingsStore(old_dir, default_workspace=old_dir / "default")
+    old_settings = old_store.get_settings()
+    assert old_settings.preset == "custom" and old_settings.model == "old-model"
+    old_profiles = old_store.get_preset_profiles()
+    assert old_profiles["custom"].model == "old-model"
+    assert old_profiles["custom"].upstream_base_url == "http://old.example/v1"
+    assert old_profiles["custom"].custom_label == ""
+    assert old_store.get_all_upstreams()["custom"] == "http://old.example/v1"
 
 
 def test_config_bridge_proxy_url_and_runtime_load(tmp_path: Path) -> None:
@@ -391,6 +538,81 @@ def test_doctor_tools_and_approval_callback(tmp_path: Path, store: TraceStore) -
     assert (
         _event(events, WSEventType.WORKBENCH_APPROVAL_RESOLVED).payload["decision"] == "allow_once"
     )
+
+
+@pytest.mark.parametrize("handoff_tool", ["transfer_to_cache_auditor", "transfer_to_tool_auditor"])
+def test_doctor_approval_callback_auto_approves_readonly_handoffs(
+    tmp_path: Path, store: TraceStore, handoff_tool: str
+) -> None:
+    workflow, hub, events = _doctor(tmp_path, store)
+    callback = workflow.make_approval_callback(CACHE_RUN_ID)
+    assert callback(handoff_tool, {"message": "audit"}, f"handoff-{handoff_tool}") is True
+    assert hub.pending_approvals(CACHE_RUN_ID) == []
+    assert events == []
+
+
+def test_doctor_create_agent_uses_string_tool_names_for_subagents(
+    tmp_path: Path, store: TraceStore
+) -> None:
+    settings = SettingsStore(tmp_path)
+    settings.save_settings(_settings(tmp_path))
+    bridge = ManagedConfigBridge(tmp_path, 8765)
+    workflow, _, _ = _doctor(tmp_path, store)
+    cfg = bridge.write_run_config(
+        "doctor-agent-test", settings.get_settings(), provider_override="echo"
+    )
+    tools = workflow.build_tools()
+    agent, runtime = workflow._create_agent(
+        cfg, tools, workflow.make_approval_callback(CACHE_RUN_ID)
+    )
+    try:
+        assert isinstance(runtime, APIRuntime)
+        assert agent.tools == [
+            "get_trace_overview",
+            "get_cache_bust_details",
+            "get_bloat_and_loop_evidence",
+            "export_optimization_patch",
+            "transfer_to_cache_auditor",
+            "transfer_to_tool_auditor",
+        ]
+        assert len(agent._tool_family_builders) == 4
+        assert [h.resolved_name() for h in agent.handoffs] == [
+            "transfer_to_cache_auditor",
+            "transfer_to_tool_auditor",
+        ]
+        cache_target = agent.handoffs[0].target
+        tool_target = agent.handoffs[1].target
+        assert cache_target.name == "cache_auditor" and tool_target.name == "tool_auditor"
+        assert cache_target._tool_family_builders == []
+        assert tool_target._tool_family_builders == []
+        assert set(cache_target.tools) == {"get_trace_overview", "get_cache_bust_details"}
+        assert set(tool_target.tools) == {"get_bloat_and_loop_evidence", "get_trace_overview"}
+        assert all(isinstance(name, str) for name in [*cache_target.tools, *tool_target.tools])
+    finally:
+        runtime.close()
+
+
+def test_doctor_prompt_owns_diagnosis_report_json_schema(tmp_path: Path, store: TraceStore) -> None:
+    load_demo_traces(store)
+    workflow, _, _ = _doctor(tmp_path, store)
+    detail = store.get_run_detail(CACHE_RUN_ID)
+    assert detail is not None
+    assert "DiagnosisReport" not in _MAIN and "JSON" not in _MAIN
+    for marker in ("cache_auditor", "tool_auditor", "export_optimization_patch"):
+        assert marker in _MAIN
+    prompt = workflow._prompt(CACHE_RUN_ID, detail, False)
+    assert "DiagnosisReport" in prompt and "JSON" in prompt and "0-100" in prompt
+    for field in (
+        "run_id",
+        "health_score",
+        "executive_summary",
+        "root_causes",
+        "recommendations",
+        "cache_audit_summary",
+        "tool_audit_summary",
+    ):
+        assert field in prompt
+    assert "export a patch" in workflow._prompt(CACHE_RUN_ID, detail, True).lower()
 
 
 @pytest.mark.parametrize(
