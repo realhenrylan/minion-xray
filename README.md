@@ -190,4 +190,4 @@ Vite writes the production bundle to `../src/minion_xray/static/`, which is serv
 
 ## Demo Video
 
-[Demo video link — to be added in final submission]
+- **Hackathon #5 Demo Video (2m 15s, 1080p, captioned):** [minion-xray-hackathon5-demo.mp4](https://github.com/realhenrylan/minion-xray/releases/download/v0.1.0/minion-xray-hackathon5-demo.mp4) (attached to [release `v0.1.0`](https://github.com/realhenrylan/minion-xray/releases/tag/v0.1.0))

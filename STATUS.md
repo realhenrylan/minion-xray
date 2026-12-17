@@ -6,7 +6,7 @@
 - **Status:** Ready for Hackathon #5 Review
 - **OpenMinion Target:** 0.1.27
 - **Maintainer:** @realhenrylan
-- **Last Updated:** 2026-12-16
+- **Last Updated:** 2026-12-17
 
 ## Summary
 
@@ -29,9 +29,11 @@ Minion X-Ray is a local X-Ray workbench for OpenMinion agent runs. It combines a
 | Check | Result |
 |---|---|
 | `uv run --no-sync pytest -q` | 80 passed (offline, no API key required) |
+| Clean-environment `uv sync` + `uv run pytest -q` (PyPI `openminion==0.1.27`) | 80 passed; wheel includes all 6 bundled `src/minion_xray/static/*` assets |
 | `uv run --no-sync ruff check src tests` | All checks passed |
 | Frontend `npm run typecheck` and `npm run build` | Clean |
 | Live OpenCode Go E2E (`deepseek-v4.1-flash`) | Verified 2026-12-16; evidence in `docs/demo/verified-run.json` |
+| Demo video (`2m 15s`, 1080p, captioned) | Published in release `v0.1.0`: `minion-xray-hackathon5-demo.mp4` |
 | Demo mode | `uv run minion-xray demo` preloads two offline traces with zero API keys |
 
 ## Known Limitations & Platform Notes
@@ -47,4 +49,4 @@ Minion X-Ray is a local X-Ray workbench for OpenMinion agent runs. It combines a
 | Item | Description |
 |---|---|
 | T5.3 | File upstream OpenMinion issues and fix PRs for the 5 reproducible bugs documented in `docs/BUILDING_BLOCKS_TESTED.md`: mid-turn `role="system"` hoisting that busts prompt cache, `subagent()` shared-runtime deadlock with `@tool` callables, `@tool` failing on bound methods, hardcoded `WRITE_SAFE` scope on delegate handoff tools, and `override_system_prompt` leaking into internal closure-gate judge calls |
-| T5.4 | Record a 2-4 minute demo video (zero-API-key demo plus live Workbench and AI Doctor flow), add the video link to `README.md`, and submit the Hackathon #5 entry |
+| T5.4 | Demo video (`2m 15s`, 1080p, captioned) published under release `v0.1.0`, clean-env `uv sync` + PyPI `openminion==0.1.27` verified, and Hackathon #5 entry submitted via `cortensor/community-projects` (`tools/minion-xray/`) |
