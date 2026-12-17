@@ -6,6 +6,7 @@ build-backend = "hatchling.build"
 name = "minion-xray"
 version = "0.1.0"
 description = "Local X-Ray workbench for OpenMinion agent runs, context waste, cache hits and tool loops."
+readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.11"
 dependencies = [
