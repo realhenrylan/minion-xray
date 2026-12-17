@@ -55,9 +55,9 @@ Headline finding: **OpenMinion 0.1.27's own prompt-cache strategy is undermined 
 
 All five bugs below were reproduced against OpenMinion 0.1.27. Line references are to the installed package source at version 0.1.27, and the raw log is in [SDK_FINDINGS_LOG.md](SDK_FINDINGS_LOG.md).
 
-### Bug 1 (High Impact - Token and Cache Efficiency): Mid-turn system messages are hoisted to `messages[0]`, busting the prompt cache
+### Bug 1 (High Impact - Token and Cache Efficiency): Mid-turn `role="system"` messages are hoisted into the leading system prompt across all providers, busting the prompt cache
 
-**Where:** BrainLoop appends transient guidance as `Message(role="system")` in `openminion/modules/brain/loop/tools/plan_control.py:339` and `openminion/modules/brain/loop/tools/budget_control.py:626,658`. The OpenAI-compatible adapter with `collapse_system_messages=True` hoists system messages into the leading system position at `openminion/modules/llm/providers/openai/adapter.py:154`.
+**Where:** BrainLoop injects transient mid-turn guidance as `Message(role="system", ...)` — for example tool-error recovery at `openminion/modules/brain/loop/tools/iteration/helpers.py:385-392`, plan completion at `openminion/modules/brain/loop/tools/plan_control.py:339`, and budget finalization at `openminion/modules/brain/loop/tools/budget_control.py:626-667`. Before any provider adapter executes, `split_system_and_conversation()` (`openminion/modules/llm/client_call.py:388-400`, invoked from `openminion/services/brain/client.py:229-252`) extracts **every** `role="system"` message across the conversation list and joins them into the single leading `ProviderRequest.system_prompt`, which `provider_request_payload()` (`client_call.py:338`) places at the front of the wire payload. Because hoisting happens in the provider-agnostic LLM client layer, it breaks prefix caching across **all** providers (OpenAI, DeepSeek, Anthropic, OpenCode Go, Groq, Ollama, Cortensor), even when `collapse_system_messages=False` (as on DeepSeek).
 
 **Effect:** Any mid-turn system nudge mutates the prompt prefix. The provider's prompt cache cannot match the new prefix, and real cache hit rates fall sharply within a single conversation.
 
@@ -65,9 +65,9 @@ All five bugs below were reproduced against OpenMinion 0.1.27. Line references a
 
 | Call | Transition | Divergence | Estimated wasted tokens |
 |---|---|---|---|
-| #10 | Cache hit `92.6% -> 64.5%` | `system` section at char offset 5,261 | 5,249 |
-| #14 | Cache hit `94.7% -> 51.8%` | `tools[0]` at char offset 7,617 | 6,750 |
-| #15 | Cache hit `51.8% -> 0%` (critical) | `system` section at char offset 0 | 9,145 |
+| #10 | Cache hit `92.6% -> 64.5%` | `system` section at char offset 5,261 (hoisted `code.patch` failure recovery) | 5,249 |
+| #14 | Cache hit `94.7% -> 51.8%` | `system`/`tools[0]` boundary at char offset 7,617 (hoisted plan-complete nudge) | 6,750 |
+| #15 | Cache hit `51.8% -> 0%` (critical) | `system` section at char offset 0 (`_answer_only_finalization_messages()`) | 9,145 |
 | **Total** | | | **~21,144** |
 
 **Workaround in Minion X-Ray:** none is possible inside OpenMinion 0.1.27 without patching it; instead Minion X-Ray detects the `CACHE_BUST`, shows the char-level red/green diff, estimates the wasted tokens, and feeds the evidence to the AI Doctor.
@@ -102,7 +102,7 @@ whenever a subagent is invoked through `Handoff` with `@tool` callables in `tool
 
 ### Bug 5 (Medium Impact - Structured Output vs Closure Gate): `Agent(instructions=...)` leaks into internal judge calls
 
-**Where:** `Agent(instructions=...)` sets `override_system_prompt` (`agent.py:186`), which overwrites `identityctl._system_prompt` globally at `post_execution/context.py:647-648`. That override also applies to OpenMinion's internal `brain.closure_gate` call (`purpose="judge"`). When the user's instructions demand JSON-only output (as required for `output_type=DiagnosisReport`), the judge replies in JSON shape that the closure gate rejects, triggering `brain.closure_gate.invalid_structured_output` and then `brain.fail_closed.judge_invalid_output` (`retry.py:665`, `finalization.py:153`). The completed answer is discarded and replaced with a fail-closed notice.
+**Where:** `Agent(instructions=...)` sets `override_system_prompt` (`agent.py:186`), which overwrites `identityctl._system_prompt` globally at `post_execution/context.py:638-648`. `BridgeIdentityClient.render(..., purpose="judge")` (`modules/brain/adapters/context/bridges/identity.py:121-131`) then injects that override into OpenMinion's internal `brain.closure_gate` call (`purpose="judge"`, `modules/brain/execution/runtime/closure/evaluator.py:252-275`). When the user's instructions demand JSON-only output (as required for `output_type=DiagnosisReport`), the judge replies in a JSON shape that fails `ClosureJudgment` validation, triggering `brain.closure_gate.invalid_structured_output` and then `brain.fail_closed.judge_invalid_output` (`evaluator.py:614`, `retry.py:665`, `finalization.py:153`). The completed answer is discarded and replaced with a fail-closed notice.
 
 **Workaround in Minion X-Ray:** `_MAIN` contains only role and workflow guidance; the JSON schema mandate is injected in the user-facing diagnosis prompt (`_prompt()`), never in `Agent(instructions=...)`. The Doctor then completes and returns validated `DiagnosisReport` output.
 

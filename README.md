@@ -89,7 +89,7 @@ Built directly on the OpenMinion 0.1.27 runtime API:
 >   - Call #10: hit rate `92.6% -> 64.5%`, ~5,249 wasted tokens (`system` divergence at char 5,261).
 >   - Call #14: hit rate `94.7% -> 51.8%`, ~6,750 wasted tokens (`tools[0]` divergence at char 7,617).
 >   - Call #15: hit rate `51.8% -> 0%`, ~9,145 wasted tokens (`system` divergence at char 0, critical).
-> - Root cause traced to mid-turn `Message(role="system", ...)` messages appended by BrainLoop (`plan_control.py:339`, `budget_control.py:626,658`) being hoisted into `messages[0]` by `collapse_system_messages=True` (`openai/adapter.py:154`).
+> - Root cause traced to mid-turn `Message(role="system", ...)` nudges inserted by BrainLoop (`iteration/helpers.py:385-392`, `plan_control.py:339`, `budget_control.py:626-667`) being unconditionally hoisted into the leading `system` prompt across all providers by `split_system_and_conversation()` (`openminion/modules/llm/client_call.py:388-400`, called at `services/brain/client.py:229-252`) and `provider_request_payload()` (`client_call.py:338`) — even when `collapse_system_messages=False` (as on DeepSeek).
 > - The **OpenMinion AI Doctor** invoked both subagents (`cache_auditor`, `tool_auditor`), diagnosed **`health_score: 57/100`** with **7 root causes** and **5 prioritized recommendations**, and exported a concrete optimization patch after graphical approval of `export_optimization_patch`.
 > - Doctor session `c93a34d799334c26b0a48aba461ad56f`; Doctor run `65cfb0fe977d4eba952f6d9c8eacf096`.
 > - Workbench approvals exercised live: `code.patch`, `file.write`, and `exec.run`.
